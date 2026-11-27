@@ -1,0 +1,195 @@
+blueprint:
+  name: "🌌 Space Weather: Уведомления о бурях, вспышках и сияниях в ВКонтакте (VK Notify)"
+  description: >-
+    Оповещения о магнитных бурях, полярных сияниях, солнечных вспышках и ежедневная сводка
+    в чат ВКонтакте (VK Notify) с инлайн-кнопками короны Солнца 171Å и овала сияний.
+  domain: automation
+  author: Eugen417
+  homeassistant:
+    min_version: "2026.9.0"
+  input:
+    vk_notify_entity:
+      name: Чат ВКонтакте (VK Notify)
+      selector:
+        entity:
+          filter:
+            - domain: notify
+              integration: vk_notify
+    storm_alert_entity:
+      name: Бинарный сенсор магнитной бури
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+              integration: xras_space_weather
+    aurora_alert_entity:
+      name: Бинарный сенсор полярного сияния
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+              integration: xras_space_weather
+    flare_alert_entity:
+      name: Бинарный сенсор солнечной вспышки
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+              integration: xras_space_weather
+    enable_daily_schedule:
+      name: Ежедневная сводка по расписанию
+      default: true
+      selector:
+        boolean: {}
+    schedule_time:
+      name: Время ежедневной сводки
+      default: "08:30:00"
+      selector:
+        time: {}
+    city_override:
+      name: Своё название населённого пункта (необязательно)
+      default: ""
+      selector:
+        text: {}
+    show_snackbar:
+      name: Показывать снэкбар в ВК при нажатии кнопок
+      default: true
+      selector:
+        boolean: {}
+
+mode: queued
+max: 10
+
+variables:
+  notify_entity: !input vk_notify_entity
+  city_label: !input city_override
+  daily_enabled: !input enable_daily_schedule
+  show_snackbar: !input show_snackbar
+  vk_kb:
+    - - label: "📊 Сводка"
+        color: secondary
+        payload: { cmd: sw_summary }
+      - label: "☀️ Солнце 171Å"
+        color: primary
+        payload: { cmd: sw_sun }
+      - label: "🌌 Овал"
+        color: positive
+        payload: { cmd: sw_aurora }
+
+triggers:
+  - trigger: state
+    entity_id: !input storm_alert_entity
+    from: "off"
+    to: "on"
+    id: storm
+  - trigger: state
+    entity_id: !input aurora_alert_entity
+    from: "off"
+    to: "on"
+    id: aurora
+  - trigger: state
+    entity_id: !input flare_alert_entity
+    from: "off"
+    to: "on"
+    id: flare
+  - trigger: time
+    at: !input schedule_time
+    id: daily
+  - trigger: event
+    event_type: vk_notify_callback
+    id: vk_cb
+
+conditions:
+  - condition: or
+    conditions:
+      - condition: trigger
+        id: [storm, aurora, flare]
+      - condition: and
+        conditions:
+          - condition: trigger
+            id: daily
+          - condition: template
+            value_template: "{{ daily_enabled }}"
+      - condition: template
+        value_template: >-
+          {% set raw_p = trigger.event.data.get('payload', {}) if trigger.id == 'vk_cb' else {} %}
+          {% set p = (raw_p | from_json) if (raw_p is string and raw_p.startswith('{')) else (raw_p if raw_p is mapping else {}) %}
+          {{ trigger.id == 'vk_cb'
+             and trigger.event.data.get('entity_id') == notify_entity
+             and p.get('cmd') in ['sw_summary', 'sw_sun', 'sw_aurora'] }}
+
+actions:
+  - action: xras_space_weather.get_briefing
+    data:
+      city_override: "{{ city_label }}"
+      include_wind: true
+      include_signed_media: true
+    response_variable: brief
+
+  - variables:
+      is_cb: "{{ trigger.id == 'vk_cb' }}"
+      cb_p: >-
+        {% if is_cb %}
+          {% set r = trigger.event.data.get('payload', {}) %}
+          {{ (r | from_json) if (r is string and r.startswith('{')) else (r if r is mapping else {}) }}
+        {% else %}{{ {} }}{% endif %}
+      cb_cmd: "{{ cb_p.get('cmd', '') if cb_p is mapping else '' }}"
+      prefix: >-
+        {% if trigger.id == 'storm' %}🚨 ВНИМАНИЕ: Магнитная буря!
+        {% elif trigger.id == 'aurora' %}🌌 ВНИМАНИЕ: Вероятность полярного сияния!
+        {% elif trigger.id == 'flare' %}☀️ ВНИМАНИЕ: Солнечная вспышка!
+        {% else %}{% endif %}
+      full_msg: "{{ (prefix ~ '\n\n' ~ brief.message) if prefix else brief.message }}"
+
+  - if:
+      - condition: template
+        value_template: "{{ is_cb and show_snackbar }}"
+    then:
+      - action: vk_notify.answer_callback
+        target:
+          entity_id: !input vk_notify_entity
+        data:
+          event_id: "{{ trigger.event.data.event_id }}"
+          user_id: "{{ trigger.event.data.user_id }}"
+          message: "🌌 Получаю актуальные данные ИКИ РАН..."
+        continue_on_error: true
+
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ is_cb and cb_cmd == 'sw_sun' and brief.get('sun_corona_url') is truthy }}"
+        sequence:
+          - action: vk_notify.send_photo
+            target:
+              entity_id: !input vk_notify_entity
+            data:
+              url: "{{ brief.sun_corona_url }}"
+              message: "{{ brief.message }}"
+              parse_mode: plain
+              inline_keyboard: true
+              auto_answer_callback: "{{ not show_snackbar }}"
+              keyboard: "{{ vk_kb }}"
+      - conditions:
+          - condition: template
+            value_template: "{{ is_cb and cb_cmd == 'sw_aurora' and brief.get('aurora_map_url') is truthy }}"
+        sequence:
+          - action: vk_notify.send_photo
+            target:
+              entity_id: !input vk_notify_entity
+            data:
+              url: "{{ brief.aurora_map_url }}"
+              message: "{{ brief.message }}"
+              parse_mode: plain
+              inline_keyboard: true
+              auto_answer_callback: "{{ not show_snackbar }}"
+              keyboard: "{{ vk_kb }}"
+    default:
+      - action: vk_notify.send_message
+        target:
+          entity_id: !input vk_notify_entity
+        data:
+          message: "{{ brief.message if is_cb else full_msg }}"
+          parse_mode: plain
+          inline_keyboard: true
+          auto_answer_callback: "{{ not show_snackbar }}"
+          keyboard: "{{ vk_kb }}"

@@ -1,0 +1,196 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Space Weather Setup",
+        "description": "Choose how to determine your settlement for local geomagnetic and aurora forecasts.",
+        "data": {
+          "location_mode": "Location source"
+        }
+      },
+      "ha_home": {
+        "title": "Home Assistant Location",
+        "description": "Uses your Home Assistant coordinates for exact aurora oval interpolation and nearest IKI RAN station.",
+        "data": {
+          "custom_name": "Settlement display name"
+        }
+      },
+      "custom": {
+        "title": "Custom Settlement on Map",
+        "description": "Pick any town, village, dacha, or coordinates on Earth.",
+        "data": {
+          "custom_name": "Settlement name",
+          "location": "Coordinates on map"
+        }
+      },
+      "xras_city": {
+        "title": "IKI RAN City Directory",
+        "description": "Select one of the 399 reference cities supported by xras.ru.",
+        "data": {
+          "city_id": "Reference city",
+          "custom_name": "Custom display name (optional)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to the IKI RAN space weather server",
+      "invalid_coordinates": "Invalid latitude or longitude values",
+      "unknown": "Unexpected error"
+    },
+    "abort": {
+      "already_configured": "Space Weather is already configured for this location"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Space Weather Options",
+        "description": "Fine-tune settlement name, exact coordinates, polling interval, and alert thresholds.",
+        "data": {
+          "custom_name": "Custom settlement display name",
+          "location": "Exact coordinates for aurora oval",
+          "update_interval": "Update interval (minutes)",
+          "storm_kp_threshold": "Magnetic storm alert threshold (Kp)",
+          "aurora_prob_threshold": "Aurora watch alert threshold (%)",
+          "flare_alert_class": "Minimum solar flare alert class"
+        },
+        "data_description": {
+          "custom_name": "Displayed on cards and spoken in voice briefings.",
+          "location": "Used for 1°×1° OVATION aurora zenith interpolation and dark-sky calculation.",
+          "update_interval": "Polling frequency in minutes (recommended: 30).",
+          "storm_kp_threshold": "Kp 5 corresponds to a G1 minor geomagnetic storm.",
+          "aurora_prob_threshold": "Triggers binary_sensor.aurora_watch when exceeded.",
+          "flare_alert_class": "Triggers binary_sensor.strong_solar_flare on C, M, or X flares."
+        }
+      }
+    }
+  },
+  "selector": {
+    "location_mode": {
+      "options": {
+        "ha_home": "Home Assistant home location (automatic)",
+        "custom": "Any custom settlement / point on map",
+        "xras_city": "Select from IKI RAN city directory (399 cities)"
+      }
+    },
+    "flare_alert_class": {
+      "options": {
+        "C": "Class C (moderate flares and above)",
+        "M": "Class M (strong flares and above)",
+        "X": "Class X (extreme flares only)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "kp_current": { "name": "Current Kp Index" },
+      "storm_level": {
+        "name": "Geomagnetic Storm Level",
+        "state": {
+          "calm": "Quiet (G0)",
+          "unsettled": "Unsettled (Kp 4)",
+          "g1": "Minor Storm (G1)",
+          "g2": "Moderate Storm (G2)",
+          "g3": "Strong Storm (G3)",
+          "g4": "Severe Storm (G4)",
+          "g5": "Extreme Storm (G5)"
+        }
+      },
+      "kp_forecast_today": { "name": "Kp Forecast Today" },
+      "kp_forecast_tomorrow": { "name": "Kp Forecast Tomorrow" },
+      "kp_max_24h": { "name": "Max Kp (Next 24h)" },
+      "xras_storm_probability": { "name": "Storm Probability Today" },
+      "aurora_probability_local": { "name": "Local Aurora Probability" },
+      "aurora_index_latest": { "name": "Planetary Aurora Index" },
+      "solar_xray_class": { "name": "Solar X-Ray Class" },
+      "solar_xray_latest": { "name": "Solar X-Ray Flux" },
+      "solar_flare_current_status": { "name": "Solar Flare Activity" },
+      "solar_flare_last_info": { "name": "Latest Solar Flare" },
+      "swv_current": { "name": "Solar Wind Speed" },
+      "sw_bz": { "name": "Interplanetary Bz" },
+      "f10_forecast_today": { "name": "Solar Radio Flux F10.7" },
+      "forecast27_max_kp": { "name": "27-Day Peak Kp Forecast" }
+    },
+    "binary_sensor": {
+      "magnetic_storm": { "name": "Magnetic Storm Alert" },
+      "aurora_watch": { "name": "Aurora Watch Alert" },
+      "strong_solar_flare": { "name": "Strong Solar Flare Alert" }
+    }
+  },
+  "services": {
+    "get_briefing": {
+      "name": "Generate space weather briefing",
+      "description": "Builds a localized text and TTS voice summary with optional signed solar/aurora image URLs.",
+      "fields": {
+        "entry_id": {
+          "name": "Integration entry",
+          "description": "Target Space Weather location entry (optional)."
+        },
+        "city_override": {
+          "name": "Custom location label",
+          "description": "Optional settlement name override for the briefing text."
+        },
+        "language": {
+          "name": "Language",
+          "description": "Output language (auto, ru, or en)."
+        },
+        "include_wind": {
+          "name": "Include solar wind",
+          "description": "Include solar wind speed and Bz in the briefing."
+        },
+        "include_signed_media": {
+          "name": "Include signed image URLs",
+          "description": "Attach temporary signed URLs for solar corona and aurora map previews."
+        }
+      }
+    },
+    "announce_yandex_station": {
+      "name": "Announce briefing on Yandex Station / TTS",
+      "description": "Speaks a time-aware space weather briefing on Yandex Station or any Home Assistant media player.",
+      "fields": {
+        "media_player_entity_id": {
+          "name": "Speaker media player",
+          "description": "Target Yandex Station or smart speaker entity."
+        },
+        "entry_id": {
+          "name": "Integration entry",
+          "description": "Target Space Weather location entry (optional)."
+        },
+        "city_override": {
+          "name": "Settlement name",
+          "description": "Optional custom settlement name to speak."
+        },
+        "volume_level": {
+          "name": "Volume level",
+          "description": "Playback volume from 0.05 to 1.0."
+        },
+        "tts_action": {
+          "name": "TTS action",
+          "description": "TTS service action (default: tts.yandex_station_say)."
+        },
+        "include_wind": {
+          "name": "Include solar wind",
+          "description": "Speak solar wind speed in the voice summary."
+        }
+      }
+    },
+    "refresh": {
+      "name": "Refresh telemetry",
+      "description": "Immediately polls IKI RAN and OVATION space weather feeds.",
+      "fields": {
+        "entry_id": {
+          "name": "Integration entry",
+          "description": "Specific entry to refresh (all if omitted)."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "entry_not_found": {
+      "message": "Space Weather entry '{entry_id}' is not loaded."
+    },
+    "tts_failed": {
+      "message": "Failed to announce space weather briefing: {error}"
+    }
+  }
+}

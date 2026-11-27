@@ -1,0 +1,176 @@
+blueprint:
+  name: "🌌 Space Weather: Уведомления о бурях, вспышках и сияниях в Telegram"
+  description: >-
+    Оповещения о магнитных бурях, полярных сияниях, солнечных вспышках (C/M/X) и ежедневная
+    сводка в Telegram Bot (HA 2026.9+) с инлайн-кнопками снимков короны Солнца 171Å и овала сияний.
+  domain: automation
+  author: Eugen417
+  homeassistant:
+    min_version: "2026.9.0"
+  input:
+    telegram_notify_entity:
+      name: Чат Telegram Bot
+      selector:
+        entity:
+          filter:
+            - domain: notify
+              integration: telegram_bot
+    storm_alert_entity:
+      name: Бинарный сенсор магнитной бури
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+              integration: xras_space_weather
+    aurora_alert_entity:
+      name: Бинарный сенсор полярного сияния
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+              integration: xras_space_weather
+    flare_alert_entity:
+      name: Бинарный сенсор солнечной вспышки
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+              integration: xras_space_weather
+    enable_daily_schedule:
+      name: Ежедневная сводка по расписанию
+      default: true
+      selector:
+        boolean: {}
+    schedule_time:
+      name: Время ежедневной сводки
+      default: "08:30:00"
+      selector:
+        time: {}
+    city_override:
+      name: Своё название населённого пункта (необязательно)
+      default: ""
+      selector:
+        text: {}
+
+mode: queued
+max: 10
+
+variables:
+  city_label: !input city_override
+  daily_enabled: !input enable_daily_schedule
+  tg_kb:
+    - - "📊 Сводка:/sw_summary"
+      - "☀️ Солнце 171Å:/sw_sun"
+      - "🌌 Овал сияний:/sw_aurora"
+
+triggers:
+  - trigger: state
+    entity_id: !input storm_alert_entity
+    from: "off"
+    to: "on"
+    id: storm
+  - trigger: state
+    entity_id: !input aurora_alert_entity
+    from: "off"
+    to: "on"
+    id: aurora
+  - trigger: state
+    entity_id: !input flare_alert_entity
+    from: "off"
+    to: "on"
+    id: flare
+  - trigger: time
+    at: !input schedule_time
+    id: daily
+  - trigger: event
+    event_type: telegram_callback
+    id: tg_cb
+
+conditions:
+  - condition: or
+    conditions:
+      - condition: trigger
+        id: [storm, aurora, flare]
+      - condition: and
+        conditions:
+          - condition: trigger
+            id: daily
+          - condition: template
+            value_template: "{{ daily_enabled }}"
+      - condition: template
+        value_template: >-
+          {{ trigger.id == 'tg_cb'
+             and (trigger.event.data.get('data') | default('', true)).startswith('/sw_') }}
+
+actions:
+  - action: xras_space_weather.get_briefing
+    data:
+      city_override: "{{ city_label }}"
+      include_wind: true
+      include_signed_media: true
+    response_variable: brief
+
+  - variables:
+      is_cb: "{{ trigger.id == 'tg_cb' }}"
+      cb_cmd: "{{ trigger.event.data.get('data', '') if is_cb else '' }}"
+      prefix: >-
+        {% if trigger.id == 'storm' %}🚨 ВНИМАНИЕ: Магнитная буря!
+        {% elif trigger.id == 'aurora' %}🌌 ВНИМАНИЕ: Вероятность полярного сияния!
+        {% elif trigger.id == 'flare' %}☀️ ВНИМАНИЕ: Солнечная вспышка!
+        {% else %}{% endif %}
+      full_msg: "{{ (prefix ~ '\n\n' ~ brief.message) if prefix else brief.message }}"
+
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ is_cb }}"
+        sequence:
+          - action: telegram_bot.answer_callback_query
+            data:
+              config_entry_id: "{{ trigger.event.data.bot.config_entry_id }}"
+              callback_query_id: "{{ trigger.event.data.id }}"
+              message: "🌌 Загружаю данные ИКИ РАН..."
+              show_alert: false
+            continue_on_error: true
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ cb_cmd == '/sw_sun' and brief.get('sun_corona_url') is truthy }}"
+                sequence:
+                  - action: telegram_bot.send_photo
+                    data:
+                      config_entry_id: "{{ trigger.event.data.bot.config_entry_id }}"
+                      chat_id: "{{ trigger.event.data.chat_id }}"
+                      url: "{{ brief.sun_corona_url }}"
+                      verify_ssl: false
+                      caption: "{{ brief.message }}"
+                      parse_mode: plain_text
+                      inline_keyboard: "{{ tg_kb }}"
+              - conditions:
+                  - condition: template
+                    value_template: "{{ cb_cmd == '/sw_aurora' and brief.get('aurora_map_url') is truthy }}"
+                sequence:
+                  - action: telegram_bot.send_photo
+                    data:
+                      config_entry_id: "{{ trigger.event.data.bot.config_entry_id }}"
+                      chat_id: "{{ trigger.event.data.chat_id }}"
+                      url: "{{ brief.aurora_map_url }}"
+                      verify_ssl: false
+                      caption: "{{ brief.message }}"
+                      parse_mode: plain_text
+                      inline_keyboard: "{{ tg_kb }}"
+            default:
+              - action: telegram_bot.send_message
+                data:
+                  config_entry_id: "{{ trigger.event.data.bot.config_entry_id }}"
+                  chat_id: "{{ trigger.event.data.chat_id }}"
+                  message: "{{ brief.message }}"
+                  parse_mode: plain_text
+                  inline_keyboard: "{{ tg_kb }}"
+    default:
+      - action: telegram_bot.send_message
+        data:
+          entity_id: !input telegram_notify_entity
+          message: "{{ full_msg }}"
+          parse_mode: plain_text
+          inline_keyboard: "{{ tg_kb }}"

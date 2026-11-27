@@ -1,5 +1,8 @@
 {
   "name": "Space Weather IKI RAN",
-  "render_readme": true,
-  "persistent_directory": "www"
+  "homeassistant": "2026.9.0",
+  "hacs": "2.0.0",
+  "zip_release": true,
+  "filename": "xras_space_weather.zip"
 }
+

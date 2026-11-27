@@ -1,0 +1,76 @@
+get_briefing:
+  fields:
+    entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: xras_space_weather
+    city_override:
+      required: false
+      example: "Дача"
+      selector:
+        text: {}
+    language:
+      required: false
+      default: "auto"
+      selector:
+        select:
+          options:
+            - "auto"
+            - "ru"
+            - "en"
+    include_wind:
+      required: false
+      default: true
+      selector:
+        boolean: {}
+    include_signed_media:
+      required: false
+      default: true
+      selector:
+        boolean: {}
+
+announce_yandex_station:
+  fields:
+    media_player_entity_id:
+      required: true
+      selector:
+        entity:
+          domain: media_player
+    entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: xras_space_weather
+    city_override:
+      required: false
+      example: "Москва"
+      selector:
+        text: {}
+    volume_level:
+      required: false
+      default: 0.4
+      selector:
+        number:
+          min: 0.05
+          max: 1.0
+          step: 0.05
+          mode: slider
+    tts_action:
+      required: false
+      default: "tts.yandex_station_say"
+      selector:
+        text: {}
+    include_wind:
+      required: false
+      default: false
+      selector:
+        boolean: {}
+
+refresh:
+  fields:
+    entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: xras_space_weather

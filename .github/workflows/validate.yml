@@ -2,17 +2,40 @@ name: Validate
 
 on:
   push:
-    branches: 
+    branches:
       - main
       - master
   pull_request:
-    branches: 
+    branches:
       - main
       - master
+  workflow_dispatch:
 
 jobs:
+  validate-and-test:
+    name: Validate Manifests, Translations & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (Forgejo & GitHub compatible)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SERVER_URL="${GITHUB_SERVER_URL/http:\/\/server:3000/http:\/\/192.168.1.9:3100}"
+          AUTH_URL=$(echo "$SERVER_URL" | sed "s#://#://oauth2:${GH_TOKEN}@#")
+          rm -rf ./* ./.[!.]* 2>/dev/null || true
+          git init .
+          git remote add origin "${AUTH_URL}/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "${GITHUB_SHA}"
+          git checkout -f FETCH_HEAD
+
+      - name: Compile Python & Run Unit Tests
+        run: |
+          python3 -m py_compile custom_components/xras_space_weather/*.py tests/*.py
+          python3 -m unittest discover -s tests -v
+
   hassfest:
     name: Hassfest
+    if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,9 +43,11 @@ jobs:
 
   hacs:
     name: HACS Validation
+    if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: hacs/action@main
         with:
           category: integration
+

@@ -1,11 +1,65 @@
-"""Константы для интеграции ИКИ РАН: Космическая погода."""
+"""Constants for the Space Weather IKI RAN integration."""
+
+from __future__ import annotations
+
+from homeassistant.const import Platform
 
 DOMAIN = "xras_space_weather"
-USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
+
+FRONTEND_CARD_VERSION = "4.0.0"
+FRONTEND_STATIC_URL_BASE = "/api/xras_space_weather/static"
+FRONTEND_JS_URL = f"{FRONTEND_STATIC_URL_BASE}/space-weather-cards.js"
+LEGACY_STATIC_URL_BASE = "/api/xras_sw_static"
+
+MEDIA_PROXY_URL_BASE = "/api/xras_space_weather/media"
+AURORA_POINT_URL = "/api/xras_space_weather/aurora_point"
+
+USER_AGENT = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
 URL_JSON_BASE = "https://xras.ru/txt"
 URL_HTML_AURORA = "https://xras.ru/aurora.html"
 URL_HTML_FLARES = "https://xras.ru/sun_flares.html"
+URL_XRAS_HOST = "https://xras.ru"
+URL_OVATION_AURORA = "https://services.swpc.noaa.gov/json/ovation_aurora_latest.json"
+
 UPDATE_INTERVAL_MINUTES = 30
+MIN_UPDATE_INTERVAL_MINUTES = 15
+MAX_UPDATE_INTERVAL_MINUTES = 120
+
+CONF_LOCATION_MODE = "location_mode"
+LOCATION_MODE_HA_HOME = "ha_home"
+LOCATION_MODE_CUSTOM = "custom"
+LOCATION_MODE_XRAS_CITY = "xras_city"
+
+CONF_CITY_ID = "city_id"
+CONF_CUSTOM_NAME = "custom_name"
+CONF_LOCATION = "location"
+CONF_UPDATE_INTERVAL = "update_interval"
+CONF_STORM_KP_THRESHOLD = "storm_kp_threshold"
+CONF_AURORA_PROB_THRESHOLD = "aurora_prob_threshold"
+CONF_FLARE_ALERT_CLASS = "flare_alert_class"
+
+DEFAULT_STORM_KP_THRESHOLD = 5.0
+DEFAULT_AURORA_PROB_THRESHOLD = 15
+DEFAULT_FLARE_ALERT_CLASS = "M"
+FLARE_CLASSES = ("C", "M", "X")
+
+STORM_LEVEL_OPTIONS = [
+    "calm",
+    "unsettled",
+    "g1",
+    "g2",
+    "g3",
+    "g4",
+    "g5",
+]
+
+SERVICE_GET_BRIEFING = "get_briefing"
+SERVICE_ANNOUNCE_YANDEX = "announce_yandex_station"
+SERVICE_REFRESH = "refresh"
 
 # Полный список городов представленных в сервисе (https://xras.ru) для: России, СНГ, Европы, Канады, США, Индии, Океании (399 городов)
 CITIES = {
@@ -407,5 +461,102 @@ CITIES = {
     "chennai": {"id": "CBH5", "name": "Ченнаи"},
     "shimla": {"id": "S6NP", "name": "Шимла"},
     "srinagar": {"id": "SY91", "name": "Шринагар"},
-    "shrirampur": {"id": "SKBE", "name": "Шрирампур"}
+    "shrirampur": {"id": "SKBE", "name": "Шрирампур"},
 }
+
+# Reference coordinates & UTC offsets (hours) for automatic nearest-node matching
+# and accurate OVATION aurora interpolation when a city or custom location is used.
+XRAS_REFERENCE_NODES: dict[str, tuple[float, float, float]] = {
+    "kaliningrad": (54.7104, 20.4522, 2.0),
+    "moscow": (55.7558, 37.6173, 3.0),
+    "saint_petersburg": (59.9343, 30.3351, 3.0),
+    "murmansk": (68.9707, 33.0749, 3.0),
+    "arkhangelsk": (64.5399, 40.5158, 3.0),
+    "petrozavodsk": (61.7850, 34.3469, 3.0),
+    "syktyvkar": (61.6688, 50.8364, 3.0),
+    "vorkuta": (67.4988, 64.0525, 3.0),
+    "naryan_mar": (67.6380, 53.0069, 3.0),
+    "nizhny_novgorod": (56.3269, 44.0059, 3.0),
+    "kazan": (55.7961, 49.1064, 3.0),
+    "voronezh": (51.6608, 39.2003, 3.0),
+    "rostov_on_don": (47.2357, 39.7015, 3.0),
+    "krasnodar": (45.0355, 38.9753, 3.0),
+    "sochi": (43.5855, 39.7231, 3.0),
+    "sevastopol": (44.6166, 33.5254, 3.0),
+    "simferopol": (44.9521, 34.1024, 3.0),
+    "stavropol": (45.0445, 41.9691, 3.0),
+    "makhachkala": (42.9849, 47.5047, 3.0),
+    "volgograd": (48.7080, 44.5133, 3.0),
+    "samara": (53.1959, 50.1002, 4.0),
+    "saratov": (51.5336, 46.0343, 4.0),
+    "ulyanovsk": (54.3142, 48.4031, 4.0),
+    "izhevsk": (56.8527, 53.2115, 4.0),
+    "astrakhan": (46.3479, 48.0336, 4.0),
+    "yekaterinburg": (56.8389, 60.6057, 5.0),
+    "perm": (58.0105, 56.2502, 5.0),
+    "ufa": (54.7388, 55.9721, 5.0),
+    "chelyabinsk": (55.1644, 61.4368, 5.0),
+    "tyumen": (57.1522, 65.5272, 5.0),
+    "surgut": (61.2540, 73.3962, 5.0),
+    "khanty-mansiysk": (61.0042, 69.0019, 5.0),
+    "salekhard": (66.5300, 66.6019, 5.0),
+    "novy_urengoy": (66.0845, 76.6809, 5.0),
+    "orenburg": (51.7682, 55.0970, 5.0),
+    "omsk": (54.9885, 73.3242, 6.0),
+    "novosibirsk": (55.0084, 82.9357, 7.0),
+    "krasnoyarsk": (56.0153, 92.8932, 7.0),
+    "tomsk": (56.4846, 84.9476, 7.0),
+    "kemerovo": (55.3552, 86.0868, 7.0),
+    "barnaul": (53.3474, 83.7784, 7.0),
+    "norilsk": (69.3558, 88.1893, 7.0),
+    "irkutsk": (52.2870, 104.3050, 8.0),
+    "ulan-ude": (51.8335, 107.5841, 8.0),
+    "yakutsk": (62.0355, 129.6755, 9.0),
+    "chita": (52.0515, 113.4712, 9.0),
+    "blagoveshchensk": (50.2907, 127.5272, 9.0),
+    "tiksi": (71.6366, 128.8685, 9.0),
+    "vladivostok": (43.1155, 131.8855, 10.0),
+    "khabarovsk": (48.4802, 135.0719, 10.0),
+    "magadan": (59.5612, 150.8301, 11.0),
+    "yuzhno-sakhalinsk": (46.9591, 142.7380, 11.0),
+    "petropavlovsk-kamchatsky": (53.0245, 158.6435, 12.0),
+    "anadyr": (64.7337, 177.5089, 12.0),
+    "minsk": (53.9006, 27.5590, 3.0),
+    "kyiv": (50.4501, 30.5234, 2.0),
+    "astana": (51.1694, 71.4491, 5.0),
+    "almaty": (43.2389, 76.8897, 5.0),
+    "tashkent": (41.2995, 69.2401, 5.0),
+    "tbilisi": (41.7151, 44.8271, 4.0),
+    "yerevan": (40.1792, 44.4991, 4.0),
+    "baku": (40.4093, 49.8671, 4.0),
+    "helsinki": (60.1699, 24.9384, 2.0),
+    "tallinn": (59.4370, 24.7536, 2.0),
+    "riga": (56.9496, 24.1052, 2.0),
+    "vilnius": (54.6872, 25.2797, 2.0),
+    "warsaw": (52.2297, 21.0122, 1.0),
+    "berlin": (52.5200, 13.4050, 1.0),
+    "prague": (50.0755, 14.4378, 1.0),
+    "vienna": (48.2082, 16.3738, 1.0),
+    "paris": (48.8566, 2.3522, 1.0),
+    "rome": (41.9028, 12.4964, 1.0),
+    "madrid": (40.4168, -3.7038, 1.0),
+    "oslo": (59.9139, 10.7522, 1.0),
+    "stockholm": (59.3293, 18.0686, 1.0),
+    "london": (51.5074, -0.1278, 0.0),
+    "reykjavik": (64.1466, -21.9426, 0.0),
+    "delhi": (28.6139, 77.2090, 5.5),
+    "mumbai": (19.0760, 72.8777, 5.5),
+    "new_york": (40.7128, -74.0060, -5.0),
+    "toronto": (43.6532, -79.3832, -5.0),
+    "chicago": (41.8781, -87.6298, -6.0),
+    "denver": (39.7392, -104.9903, -7.0),
+    "los_angeles": (34.0522, -118.2437, -8.0),
+    "vancouver": (49.2827, -123.1207, -8.0),
+    "anchorage": (61.2181, -149.9003, -9.0),
+    "fairbanks": (64.8378, -147.7164, -9.0),
+    "honolulu": (21.3069, -157.8583, -10.0),
+    "sydney": (-33.8688, 151.2093, 10.0),
+    "melbourne": (-37.8136, 144.9631, 10.0),
+    "auckland": (-36.8485, 174.7633, 12.0),
+}
+

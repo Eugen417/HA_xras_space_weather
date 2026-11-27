@@ -1,0 +1,85 @@
+{
+  "entity": {
+    "sensor": {
+      "kp_current": {
+        "default": "mdi:magnet"
+      },
+      "storm_level": {
+        "default": "mdi:shield-sun-outline",
+        "state": {
+          "calm": "mdi:shield-check-outline",
+          "unsettled": "mdi:magnet",
+          "g1": "mdi:magnet-on",
+          "g2": "mdi:lightning-bolt-outline",
+          "g3": "mdi:lightning-bolt",
+          "g4": "mdi:alert-octagon-outline",
+          "g5": "mdi:radiation"
+        }
+      },
+      "kp_forecast_today": {
+        "default": "mdi:calendar-today"
+      },
+      "kp_forecast_tomorrow": {
+        "default": "mdi:calendar-arrow-right"
+      },
+      "kp_max_24h": {
+        "default": "mdi:clock-fast"
+      },
+      "xras_storm_probability": {
+        "default": "mdi:lightning-bolt-circle"
+      },
+      "aurora_probability_local": {
+        "default": "mdi:aurora"
+      },
+      "aurora_index_latest": {
+        "default": "mdi:chart-bell-curve-cumulative"
+      },
+      "solar_xray_class": {
+        "default": "mdi:sun-wireless"
+      },
+      "solar_xray_latest": {
+        "default": "mdi:atom-variant"
+      },
+      "solar_flare_current_status": {
+        "default": "mdi:white-balance-sunny"
+      },
+      "solar_flare_last_info": {
+        "default": "mdi:flare"
+      },
+      "swv_current": {
+        "default": "mdi:weather-windy"
+      },
+      "sw_bz": {
+        "default": "mdi:compass-rose"
+      },
+      "f10_forecast_today": {
+        "default": "mdi:radio-tower"
+      },
+      "forecast27_max_kp": {
+        "default": "mdi:calendar-month"
+      }
+    },
+    "binary_sensor": {
+      "magnetic_storm": {
+        "default": "mdi:magnet-on"
+      },
+      "aurora_watch": {
+        "default": "mdi:aurora"
+      },
+      "strong_solar_flare": {
+        "default": "mdi:sun-alert"
+      }
+    }
+  },
+  "services": {
+    "get_briefing": {
+      "service": "mdi:text-box-search-outline"
+    },
+    "announce_yandex_station": {
+      "service": "mdi:speaker-wireless"
+    },
+    "refresh": {
+      "service": "mdi:refresh"
+    }
+  }
+}

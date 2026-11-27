@@ -1,103 +1,148 @@
-"""Инициализация интеграции ИКИ РАН: Космическая погода."""
-import logging
-import os
-import time
+"""The Space Weather IKI RAN integration for Home Assistant."""
 
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.components.http import StaticPathConfig
-from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.helpers import config_validation as cv
 
-from .const import DOMAIN
+from .config_flow import resolve_entry_location
+from .const import (
+    CONF_CITY_ID,
+    CONF_LOCATION_MODE,
+    DOMAIN,
+    FRONTEND_CARD_VERSION,
+    FRONTEND_JS_URL,
+    FRONTEND_STATIC_URL_BASE,
+    LEGACY_STATIC_URL_BASE,
+    LOCATION_MODE_XRAS_CITY,
+    PLATFORMS,
+)
 from .coordinator import XrasDataUpdateCoordinator
+from .models import XrasConfigEntry, XrasRuntimeData
+from .services import async_register_services, async_unregister_services
+from .views import XrasAuroraPointView, XrasMediaProxyView
 
 _LOGGER = logging.getLogger(__name__)
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-PLATFORMS = ["sensor"]
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Настройка интеграции."""
-    
-    integration_dir = os.path.dirname(__file__)
-    www_dir = os.path.join(integration_dir, "www")
-    
-    if os.path.exists(www_dir):
-        # ИСПОЛЬЗУЕМ БЕЗОПАСНЫЙ URL ЧЕРЕЗ /api/
-        url_base = "/api/xras_sw_static"
-        
-        # 1. Регистрация статического пути
-        await hass.http.async_register_static_paths([
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Migrate legacy v1 config entries to v2 seamlessly."""
+    if entry.version < 2:
+        city_alias = str(entry.data.get(CONF_CITY_ID, "moscow"))
+        new_data = {
+            **entry.data,
+            CONF_LOCATION_MODE: LOCATION_MODE_XRAS_CITY,
+            CONF_CITY_ID: city_alias,
+            "slug": city_alias,
+        }
+        hass.config_entries.async_update_entry(entry, data=new_data, version=2)
+        _LOGGER.info("Migrated Space Weather entry %s to version 2", entry.entry_id)
+    return True
+
+
+async def _async_cleanup_legacy_lovelace_resource(hass: HomeAssistant) -> None:
+    """Remove obsolete v3 `/api/xras_sw_static/space-weather-card.js` resource if present."""
+    try:
+        lovelace = hass.data.get("lovelace")
+        resources = getattr(lovelace, "resources", None)
+        if resources is None:
+            return
+        if not resources.loaded:
+            await resources.async_load()
+        for item in list(resources.async_items()):
+            url = str(item.get("url", ""))
+            if "space-weather-card.js" in url and "space-weather-cards.js" not in url:
+                await resources.async_delete_item(item["id"])
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.debug("Skipping legacy Lovelace resource cleanup: %s", err)
+
+
+async def _async_register_frontend(
+    hass: HomeAssistant,
+    domain_data: dict[str, object],
+) -> None:
+    """Register bundled Space Weather Lovelace cards and video backgrounds safely."""
+    if domain_data.get("frontend_registered"):
+        return
+    frontend_dir = Path(__file__).parent / "frontend"
+    media_dir = frontend_dir / "media"
+    if not (frontend_dir / "space-weather-cards.js").is_file():
+        _LOGGER.warning("Bundled frontend bundle space-weather-cards.js not found")
+        return
+
+    paths = [
+        StaticPathConfig(
+            FRONTEND_STATIC_URL_BASE,
+            str(frontend_dir),
+            cache_headers=False,
+        )
+    ]
+    if media_dir.is_dir():
+        paths.append(
             StaticPathConfig(
-                url_path=url_base,
-                path=www_dir,
+                LEGACY_STATIC_URL_BASE,
+                str(media_dir),
                 cache_headers=False,
             )
-        ])
-        
-        # 2. Формируем URL
-        cache_buster = str(time.time()).replace(".", "")
-        js_url = f"{url_base}/space-weather-card.js?v={cache_buster}"
-        
-        # 3. Безопасная регистрация в Lovelace
-        hass.async_create_task(async_register_resource(hass, js_url))
-        _LOGGER.info("Запущена фоновая регистрация карточки (версия: %s)", cache_buster)
-    else:
-        _LOGGER.error("Критическая ошибка: папка www не найдена по пути %s", www_dir)
+        )
+    try:
+        await hass.http.async_register_static_paths(paths)
+        add_extra_js_url(hass, f"{FRONTEND_JS_URL}?v={FRONTEND_CARD_VERSION}")
+        domain_data["frontend_registered"] = True
+        hass.async_create_task(_async_cleanup_legacy_lovelace_resource(hass))
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.warning("Could not register Space Weather frontend bundle: %s", err)
 
-    # === НАСТРОЙКА ДАТЧИКОВ ===
-    hass.data.setdefault(DOMAIN, {})
-    city_alias = entry.data.get("city_id", "moscow") 
-    
-    coordinator = XrasDataUpdateCoordinator(hass, city_alias)
+
+async def async_setup_entry(hass: HomeAssistant, entry: XrasConfigEntry) -> bool:
+    """Set up Space Weather IKI RAN from a config entry."""
+    domain_data = hass.data.setdefault(DOMAIN, {})
+
+    if "media_view" not in domain_data:
+        media_view = XrasMediaProxyView()
+        hass.http.register_view(media_view)
+        domain_data["media_view"] = media_view
+
+    if "aurora_point_view" not in domain_data:
+        point_view = XrasAuroraPointView()
+        hass.http.register_view(point_view)
+        domain_data["aurora_point_view"] = point_view
+
+    await _async_register_frontend(hass, domain_data)
+
+    location = resolve_entry_location(hass, entry)
+    coordinator = XrasDataUpdateCoordinator(hass, entry, location)
     await coordinator.async_config_entry_first_refresh()
 
-    hass.data[DOMAIN][entry.entry_id] = coordinator
+    runtime = XrasRuntimeData(coordinator=coordinator, location=location)
+    entry.runtime_data = runtime
+    domain_data.setdefault("runtimes", {})[entry.entry_id] = runtime
+
+    await async_register_services(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: XrasConfigEntry) -> bool:
+    """Unload a Space Weather config entry cleanly."""
+    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not unload_ok:
+        return False
+
+    domain_data = hass.data.get(DOMAIN, {})
+    runtimes = domain_data.get("runtimes")
+    if isinstance(runtimes, dict):
+        runtimes.pop(entry.entry_id, None)
+
+    if not runtimes:
+        await async_unregister_services(hass)
 
     return True
 
-async def async_register_resource(hass: HomeAssistant, url: str):
-    """Безопасное добавление карточки в ресурсы Lovelace."""
-    try:
-        await hass.async_block_till_done()
-
-        lovelace = hass.data.get("lovelace")
-        if not lovelace or not hasattr(lovelace, "resources"):
-            _LOGGER.debug("Компонент Lovelace не найден, используем add_extra_js_url")
-            add_extra_js_url(hass, url)
-            return
-
-        resources = lovelace.resources
-
-        if not resources.loaded:
-            await resources.async_load()
-
-        existing_id = None
-        for res in resources.async_items():
-            if "space-weather-card.js" in res.get("url", ""):
-                existing_id = res["id"]
-                break
-
-        if existing_id:
-            await resources.async_update_item(existing_id, {
-                "res_type": "module",
-                "url": url
-            })
-            _LOGGER.info("Ресурс карточки xras успешно обновлен")
-        else:
-            await resources.async_create_item({
-                "res_type": "module",
-                "url": url
-            })
-            _LOGGER.info("Карточка xras успешно добавлена в ресурсы Lovelace")
-
-    except Exception as err:
-        _LOGGER.error("Ошибка при регистрации ресурса Lovelace: %s", err)
-        add_extra_js_url(hass, url)
-
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Удаление интеграции."""
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if unload_ok:
-        hass.data[DOMAIN].pop(entry.entry_id)
-    return unload_ok

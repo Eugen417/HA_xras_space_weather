@@ -1,13 +1,18 @@
 {
   "domain": "xras_space_weather",
-  "name": "ИКИ РАН: Космическая погода",
-  "codeowners": [ "@Eugen417" ],
+  "name": "Space Weather IKI RAN",
+  "after_dependencies": ["frontend", "http"],
+  "categories": [
+    "weather_alerts.forecasts",
+    "weather_alerts.public_warnings"
+  ],
+  "codeowners": ["@Eugen417"],
   "config_flow": true,
-  "dependencies": [ "http" ],
   "documentation": "https://github.com/Eugen417/HA_xras_space_weather",
-  "integration_type": "hub",
+  "integration_type": "service",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/Eugen417/HA_xras_space_weather/issues",
-  "requirements": [ "beautifulsoup4==4.12.3" ],
-  "version": "3.0.3"
+  "requirements": [],
+  "version": "4.0.0"
 }
+

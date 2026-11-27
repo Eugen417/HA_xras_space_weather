@@ -1,0 +1,85 @@
+# ==============================================================================
+# Скрипты голосовой сводки Космической погоды для Яндекс Станции (Алисы)
+# ==============================================================================
+
+# --- ВАРИАНТ 1 (Рекомендуемый в v4.0.0): в 1 действие через встроенный сервис ---
+space_weather_briefing_pro:
+  alias: "Сводка: Космическая погода (Яндекс Станция Pro)"
+  icon: mdi:aurora
+  description: "Динамическая голосовая сводка по времени суток для любой локации"
+  sequence:
+    - action: xras_space_weather.announce_yandex_station
+      data:
+        media_player_entity_id: media_player.yandex_station_living_room
+        volume_level: 0.4
+        include_wind: false
+        # city_override: "Москва"  # Необязательно: переопределить произносимое название
+
+# --- ВАРИАНТ 2: Полный настраиваемый Jinja2-шаблон (адаптирован под v4.0.0) ---
+space_weather_briefing_custom_jinja:
+  alias: "Сводка: Космическая погода (Шаблон)"
+  icon: mdi:white-balance-sunny
+  description: "Динамическая сводка с учетом времени суток и защитой от пустых значений"
+  sequence:
+    - action: tts.yandex_station_say
+      data:
+        entity_id: media_player.yandex_station_living_room
+        cache: false
+        options:
+          volume_level: 0.4
+        message: >-
+          {% set slug = 'moscow' %}
+          {% set kp_ent = 'sensor.' ~ slug ~ '_kp_current' %}
+          {% set city = state_attr(kp_ent, 'location_name') or 'Москва' %}
+
+          {% set hour = now().hour %}
+          {% if 5 <= hour < 12 %}
+            {% set greeting = 'Доброе утро!' %}
+            {% set period_status = 'предстоящий день пройдёт' %}
+            {% set farewell = 'Отличного вам дня!' %}
+          {% elif 12 <= hour < 18 %}
+            {% set greeting = 'Добрый день!' %}
+            {% set period_status = 'остаток дня пройдёт' %}
+            {% set farewell = 'Хорошего продолжения дня!' %}
+          {% elif 18 <= hour < 23 %}
+            {% set greeting = 'Добрый вечер!' %}
+            {% set period_status = 'вечер пройдёт' %}
+            {% set farewell = 'Приятного вам вечера!' %}
+          {% else %}
+            {% set greeting = 'Доброй ночи!' %}
+            {% set period_status = 'эта ночь пройдёт' %}
+            {% set farewell = 'Спокойной ночи!' %}
+          {% endif %}
+
+          {% set kp_now = states(kp_ent) | float(0) %}
+          {% set kp_today = states('sensor.' ~ slug ~ '_kp_forecast_today') | float(kp_now) %}
+
+          {% set g_now = 'экстремальная буря' if kp_now >= 9 else
+             'очень сильная буря' if kp_now >= 8 else
+             'сильная буря' if kp_now >= 7 else
+             'умеренная буря' if kp_now >= 6 else
+             'слабая буря' if kp_now >= 5 else
+             'магнитосфера возмущена' if kp_now >= 4 else
+             'магнитосфера спокойна' %}
+
+          {% set g_today = 'с экстремальными бурями' if kp_today >= 9 else
+             'с очень сильными бурями' if kp_today >= 8 else
+             'с сильными бурями' if kp_today >= 7 else
+             'с умеренными бурями' if kp_today >= 6 else
+             'со слабыми бурями' if kp_today >= 5 else
+             'с небольшими возмущениями' if kp_today >= 4 else
+             'без магнитных бурь' %}
+
+          {% set fl_status = states('sensor.' ~ slug ~ '_solar_flare_current_status') %}
+          {% set fl_clean = (fl_status | lower | replace('в настоящий момент не наблюдаются', 'в пределах нормы'))
+             if fl_status not in ['unknown', 'unavailable', ''] else 'в пределах нормы' %}
+          {% set fl_last = states('sensor.' ~ slug ~ '_solar_flare_last_info') %}
+          {% set fl_last_clean = (fl_last | replace('(обычная)', 'в пределах нормы'))
+             if fl_last not in ['unknown', 'unavailable', ''] else '' %}
+          {% set aurora = states('sensor.' ~ slug ~ '_aurora_probability_local') | int(0) %}
+
+          {{ greeting }} Краткая сводка космической погоды для локации {{ city }}.
+          Прямо сейчас {{ g_now }}, текущий индекс {{ kp_now | round(1) }}.
+          Максимальный ожидаемый уровень на сегодня — {{ kp_today | round(1) }}, {{ period_status }} {{ g_today }}.
+          Солнечная активность: {{ fl_clean }}. {{ fl_last_clean }}.
+          Вероятность полярного сияния сейчас составляет {{ aurora }} процентов. {{ farewell }}

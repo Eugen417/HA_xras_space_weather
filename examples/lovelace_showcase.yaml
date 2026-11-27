@@ -1,0 +1,36 @@
+# ==============================================================================
+# Примеры компоновки карточек Space Weather Suite v4.0.0 в Секциях Home Assistant
+# ==============================================================================
+
+# 1. Мини-бейдж в верхнюю панель дашборда (Badges):
+badges_example:
+  - type: custom:space-weather-badge
+    badge_mode: combo
+
+# 2. Флагманская универсальная карточка (Вкладки + переключение живых фонов):
+all_in_one_card:
+  type: custom:space-weather-card
+  surface_style: frosted
+  layout: tabs
+  live_background: true
+
+# 3. Три независимые компактные стеклянные карточки (как в SmartPlex / visionOS):
+modular_sections_grid:
+  type: grid
+  cards:
+    - type: custom:space-weather-storms-card
+      surface_style: frosted
+      live_background: true
+
+    - type: custom:space-weather-solar-card
+      surface_style: frosted
+      live_background: true
+
+    - type: custom:space-weather-aurora-card
+      surface_style: frosted
+      city: "Загородный дом"
+      location_source: custom
+      location:
+        latitude: 60.1542
+        longitude: 29.9510
+      live_background: true

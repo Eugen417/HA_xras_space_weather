@@ -8,13 +8,21 @@ on:
 jobs:
   release:
     name: Create Release
+    if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
 
+      - name: Package xras_space_weather.zip
+        run: |
+          cd custom_components/xras_space_weather
+          zip -r "${GITHUB_WORKSPACE}/xras_space_weather.zip" . -x "*/__pycache__/*" "*.pyc" "*.DS_Store"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          files: xras_space_weather.zip
           generate_release_notes: true
+

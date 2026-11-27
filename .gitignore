@@ -1,16 +1,18 @@
-# Python bytecode (кэш компиляции)
+# Python bytecode
 __pycache__/
 *.py[cod]
 *$py.class
 
-# Временные файлы операционных систем
+# OS & Editor temporary files
 .DS_Store
 Thumbs.db
-
-# Логи Home Assistant (если вдруг попадут в папку)
-*.log
-
-# Временные файлы редакторов
 .vscode/
 .idea/
 *.swp
+
+# Logs, coverage & release artifacts
+*.log
+*.zip
+.pytest_cache/
+.coverage
+
