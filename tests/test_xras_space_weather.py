@@ -74,10 +74,55 @@ class TestSpaceWeatherParserAndMath(unittest.TestCase):
     """Test pure geophysical calculations, timezone handling, and HTML/JSON parsers."""
 
     def test_slugify_location_cyrillic_and_latin(self) -> None:
+        self.assertEqual(parser_mod.slugify_location("Москва"), "moscow")
+        self.assertEqual(parser_mod.slugify_location("Санкт-Петербург"), "saint_petersburg")
         self.assertEqual(parser_mod.slugify_location("Териберка"), "teriberka")
-        self.assertEqual(parser_mod.slugify_location("Нижний Новгород"), "nizhniy_novgorod")
         self.assertEqual(parser_mod.slugify_location("Красноярск-26 / Дача!"), "krasnoyarsk_26_dacha")
         self.assertEqual(parser_mod.slugify_location("   "), "home")
+        self.assertEqual(parser_mod.format_kp_notation(0.0), "0")
+        self.assertEqual(parser_mod.format_kp_notation(2.33), "2+")
+        self.assertEqual(parser_mod.format_kp_notation(2.67), "3-")
+        self.assertEqual(parser_mod.format_solar_wind_temp(166200), "166k K")
+
+    def test_display_telemetry_hub_recorder_size_budget(self) -> None:
+        heavy_data = {
+            "kp_current": 5.33,
+            "storm_level": "g1",
+            "kp_status_text": "Слабая магнитная буря (G1)",
+            "kp_forecast_today": 6.0,
+            "kp_forecast_tomorrow": 4.33,
+            "kp_max_24h": 6.0,
+            "forecast27_max_kp": 6.0,
+            "xras_storm_prob_today": [20, 30, 50],
+            "xras_storm_prob_tomorrow": [50, 30, 20],
+            "kp_3d_array": [{"time": f"2026-11-{26+i}", "h00": "3.00", "h03": "4.00"} for i in range(3)],
+            "forecast_3d_array": [{"time": f"2026-11-{28+i}", "h00": "5.00", "p4": "30", "p5": "20"} for i in range(3)],
+            "forecast27_array": [{"time": f"2026-12-{i+1:02d}", "f10": "120", "max_kp": "4.00"} for i in range(31)],
+            "aurora_probability_local": 18.0,
+            "aurora_index_latest": 2.4,
+            "aurora_history": [{"time": f"2026-11-28T00:{i%60:02d}:00", "n_ai": "1.85", "s_ai": "2.10"} for i in range(96)],
+            "solar_xray_class": "M1.4",
+            "solar_xray_latest": 1.4e-5,
+            "solar_flare_current_status": "Умеренная активность",
+            "solar_flare_last_info": "Последняя вспышка класса M1.4",
+            "flares_list": [{"cls": "M1.4", "time": "28 ноя 01:10", "reg": "4584"} for _ in range(8)],
+            "f10_forecast_today": 135.0,
+            "sunspots_total_groups": 5,
+            "sunspots_total_area": 420,
+            "sunspots_list": [{"reg": "4584", "coords": "S10 E70", "spots": 8, "area": 180, "type": "BG"} for _ in range(5)],
+            "swv_current": 540.0,
+            "sw_temp": 185000.0,
+            "sw_density": 8.4,
+            "sw_bt": 14.2,
+            "sw_bz": -7.5,
+            "swv_history": [{"time": f"2026-11-28T00:{i:02d}:00", "v": "540.0"} for i in range(60)],
+            "swbz_history": [{"time": f"2026-11-28T00:{i:02d}:00", "bz": "-7.5"} for i in range(60)],
+        }
+        payload = parser_mod.build_display_telemetry_payload(heavy_data, "Москва")
+        encoded = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.assertLess(len(encoded), 12000, f"Telemetry payload too large: {len(encoded)} bytes")
+        self.assertEqual(payload["kp_notation"], "5+")
+        self.assertEqual(payload["sw_temp_formatted"], "185k K")
 
     def test_nearest_xras_node_resolution(self) -> None:
         self.assertEqual(parser_mod.resolve_nearest_xras_node(69.16, 35.14, 3.0), "murmansk")
@@ -212,8 +257,24 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
         self.assertEqual(keys[2:], sorted(keys[2:]), "manifest.json keys after domain/name must be alphabetical")
         self.assertEqual(manifest["domain"], "xras_space_weather")
         self.assertEqual(manifest["requirements"], [])
-        self.assertEqual(manifest["version"], "4.0.0")
+        self.assertEqual(manifest["version"], "4.0.1")
         self.assertTrue(1 <= len(manifest.get("categories", [])) <= 3)
+
+    def test_sensor_and_binary_sensor_platform_import_and_key_coverage(self) -> None:
+        # Ensure sensor.py and binary_sensor.py never reference missing HA UnitOfSpeed attributes
+        sensor_src = (COMP_DIR / "sensor.py").read_text(encoding="utf-8")
+        self.assertNotIn("UnitOfSpeed", sensor_src)
+        self.assertNotIn("KILOMETERS_PER_SECOND", sensor_src)
+
+        strings = json.loads((COMP_DIR / "strings.json").read_text(encoding="utf-8"))
+        icons = json.loads((COMP_DIR / "icons.json").read_text(encoding="utf-8"))
+        s_trans = set(strings["entity"]["sensor"].keys())
+        s_icons = set(icons["entity"]["sensor"].keys())
+        self.assertEqual(s_trans, s_icons, f"Sensor translation vs icon mismatch: {s_trans ^ s_icons}")
+
+        b_trans = set(strings["entity"]["binary_sensor"].keys())
+        b_icons = set(icons["entity"]["binary_sensor"].keys())
+        self.assertEqual(b_trans, b_icons, f"Binary sensor translation vs icon mismatch: {b_trans ^ b_icons}")
 
     def test_hacs_json_zip_release(self) -> None:
         hacs = json.loads((ROOT_DIR / "hacs.json").read_text(encoding="utf-8"))

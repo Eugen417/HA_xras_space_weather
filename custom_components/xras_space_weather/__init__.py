@@ -9,7 +9,7 @@ from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 
 from .config_flow import resolve_entry_location
 from .const import (
@@ -101,8 +101,17 @@ async def _async_register_frontend(
         _LOGGER.warning("Could not register Space Weather frontend bundle: %s", err)
 
 
+def _async_cleanup_legacy_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove retired v3 duplicate `_xray_current` entities so no unavailable ghosts remain."""
+    ent_reg = er.async_get(hass)
+    for ent in list(er.async_entries_for_config_entry(ent_reg, entry.entry_id)):
+        if ent.unique_id and ent.unique_id.endswith("_xray_current"):
+            ent_reg.async_remove(ent.entity_id)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: XrasConfigEntry) -> bool:
     """Set up Space Weather IKI RAN from a config entry."""
+    _async_cleanup_legacy_entities(hass, entry)
     domain_data = hass.data.setdefault(DOMAIN, {})
 
     if "media_view" not in domain_data:

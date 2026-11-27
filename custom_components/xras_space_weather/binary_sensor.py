@@ -93,6 +93,7 @@ class XrasAlertBinarySensor(
         city = location.display_name(is_ru)
         self._attr_unique_id = f"xras_{location.slug}_{description.key}"
         self._attr_suggested_object_id = f"{location.slug}_{description.key}"
+        self.entity_id = f"binary_sensor.{location.slug}_{description.key}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, location.slug)},
             name=f"Космическая погода ({city})" if is_ru else f"Space Weather ({city})",

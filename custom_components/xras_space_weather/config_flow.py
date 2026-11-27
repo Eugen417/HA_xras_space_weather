@@ -72,6 +72,17 @@ def _tz_offset_hours(tz_name: str) -> float | None:
     return None
 
 
+def _deduplicate_slug(hass: HomeAssistant, entry: ConfigEntry, candidate: str) -> str:
+    """Prevent entity_id/unique_id collisions if two entries target the same city."""
+    for other in hass.config_entries.async_entries(DOMAIN):
+        if other.entry_id == entry.entry_id:
+            break
+        other_slug = str(other.data.get("slug") or other.data.get(CONF_CITY_ID) or "")
+        if other_slug == candidate:
+            return f"{candidate}_{entry.entry_id[-4:].lower()}"
+    return candidate
+
+
 def resolve_entry_location(hass: HomeAssistant, entry: ConfigEntry) -> XrasLocationConfig:
     """Resolve XrasLocationConfig from ConfigEntry data + options."""
     merged: dict[str, Any] = {**entry.data, **entry.options}
@@ -105,7 +116,8 @@ def resolve_entry_location(hass: HomeAssistant, entry: ConfigEntry) -> XrasLocat
             else CITIES[city_alias]["name"]
         )
         base_name = custom_name or fallback_name or CITIES[city_alias]["name"]
-        slug = str(entry.data.get("slug") or slugify_location(base_name))
+        raw_slug = slugify_location(str(entry.data.get("slug") or base_name))
+        slug = _deduplicate_slug(hass, entry, raw_slug)
         return XrasLocationConfig(
             mode=mode,
             slug=slug,
@@ -125,7 +137,8 @@ def resolve_entry_location(hass: HomeAssistant, entry: ConfigEntry) -> XrasLocat
     lat = opt_lat if opt_lat is not None else (ref_coords[0] if ref_coords else None)
     lon = opt_lon if opt_lon is not None else (ref_coords[1] if ref_coords else None)
     disp_ru = custom_name or CITIES[city_alias]["name"]
-    slug = str(entry.data.get("slug") or city_alias)
+    raw_slug = str(entry.data.get("slug") or city_alias)
+    slug = _deduplicate_slug(hass, entry, raw_slug)
     return XrasLocationConfig(
         mode=LOCATION_MODE_XRAS_CITY,
         slug=slug,

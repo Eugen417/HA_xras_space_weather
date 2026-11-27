@@ -109,7 +109,9 @@
       "swv_current": { "name": "Скорость солнечного ветра" },
       "sw_bz": { "name": "Межпланетное поле Bz" },
       "f10_forecast_today": { "name": "Радиоизлучение Солнца F10.7" },
-      "forecast27_max_kp": { "name": "Пик прогноза Kp (27 дней)" }
+      "sunspots_count": { "name": "Активные области пятен" },
+      "forecast27_max_kp": { "name": "Пик прогноза Kp (27 дней)" },
+      "telemetry_hub": { "name": "Телеметрия для внешних экранов" }
     },
     "binary_sensor": {
       "magnetic_storm": { "name": "Магнитная буря" },

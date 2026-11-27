@@ -11,7 +11,7 @@
  */
 
 console.info(
-  "%c 🌌 SPACE-WEATHER-SUITE %c v4.0.0 ",
+  "%c 🌌 SPACE-WEATHER-SUITE %c v4.0.1 ",
   "color:#fff;background:#151824;font-weight:700;padding:2px 6px;border-radius:4px 0 0 4px;",
   "color:#111;background:#38ef7d;font-weight:700;padding:2px 6px;border-radius:0 4px 4px 0;"
 );
@@ -327,6 +327,7 @@ function resolveXrasBundle(hass, config) {
     flareStatus: pick("solar_flare_current_status"),
     flareLast: pick("solar_flare_last_info"),
     f10: pick("f10_forecast_today"),
+    sunspots: pick("sunspots_count"),
     swv: pick("swv_current"),
     swBz: pick("sw_bz"),
   };
@@ -975,7 +976,10 @@ class SpaceWeatherBaseGlassCard extends HTMLElement {
     const bzRaw = b.swBz?.state && b.swBz.state !== "unavailable" ? Number(b.swBz.state) : null;
     const bzVal = bzRaw !== null && !isNaN(bzRaw) ? `${bzRaw > 0 ? "+" : ""}${bzRaw.toFixed(1)}` : "—";
     const bzCol = bzRaw !== null && bzRaw <= -5 ? "#ff453a" : bzRaw !== null && bzRaw < 0 ? "#ffd60a" : "#38ef7d";
-    const spots = b.f10?.attributes?.sunspots_total_groups ?? 0;
+    const spots =
+      b.sunspots?.state && b.sunspots.state !== "unavailable"
+        ? Math.round(Number(b.sunspots.state))
+        : (b.f10?.attributes?.sunspots_total_groups ?? 0);
     const flares = Array.isArray(b.flareStatus?.attributes?.flares_items)
       ? b.flareStatus.attributes.flares_items.slice(0, 3)
       : [];
@@ -1000,7 +1004,7 @@ class SpaceWeatherBaseGlassCard extends HTMLElement {
           <div class="sw-stat-lbl">${escapeHtml(tr(lang, "fieldBz"))}</div>
           <div class="sw-stat-val" style="color:${bzCol}">${escapeHtml(bzVal)} <small>${escapeHtml(tr(lang, "nTesla"))}</small></div>
         </div>
-        <div class="sw-stat" data-more="${escapeHtml(b.f10?.entity_id || "")}">
+        <div class="sw-stat" data-more="${escapeHtml(b.sunspots?.entity_id || b.f10?.entity_id || "")}">
           <div class="sw-stat-lbl">${escapeHtml(tr(lang, "radioF10"))} · ${escapeHtml(tr(lang, "sunspots"))}</div>
           <div class="sw-stat-val">${escapeHtml(f10Val)} · ${escapeHtml(spots)} ${escapeHtml(tr(lang, "groupsUnit"))}</div>
         </div>

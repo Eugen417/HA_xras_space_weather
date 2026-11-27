@@ -176,7 +176,8 @@ class XrasDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 parsed["aurora_index_south"] = s_ai
                 parsed["aurora_index_latest"] = s_ai if (use_south and s_ai is not None) else n_ai
                 parsed["aurora_time"] = str(first.get("time", ""))
-                parsed["aurora_history"] = ai_rows[:48]
+                # Sample every 15 minutes (~96 points) to cover full 24h cleanly
+                parsed["aurora_history"] = ai_rows[::3][:96]
 
         aurora_prob: float | None = None
         if self.location.latitude is not None and self.location.longitude is not None:

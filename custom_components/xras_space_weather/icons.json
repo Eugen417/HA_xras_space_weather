@@ -55,8 +55,14 @@
       "f10_forecast_today": {
         "default": "mdi:radio-tower"
       },
+      "sunspots_count": {
+        "default": "mdi:brightness-7"
+      },
       "forecast27_max_kp": {
         "default": "mdi:calendar-month"
+      },
+      "telemetry_hub": {
+        "default": "mdi:tablet-dashboard"
       }
     },
     "binary_sensor": {

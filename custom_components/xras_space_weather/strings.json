@@ -109,7 +109,9 @@
       "swv_current": { "name": "Solar Wind Speed" },
       "sw_bz": { "name": "Interplanetary Bz" },
       "f10_forecast_today": { "name": "Solar Radio Flux F10.7" },
-      "forecast27_max_kp": { "name": "27-Day Peak Kp Forecast" }
+      "sunspots_count": { "name": "Active Sunspot Regions" },
+      "forecast27_max_kp": { "name": "27-Day Peak Kp Forecast" },
+      "telemetry_hub": { "name": "External Display Telemetry Hub" }
     },
     "binary_sensor": {
       "magnetic_storm": { "name": "Magnetic Storm Alert" },

@@ -39,10 +39,19 @@ live_background: true
 
 ## 4. Блюпринты и голосовые сводки
 
-В папке `blueprints/` поставляются 3 готовых блюпринта под Home Assistant `2026.9+`:
+В папке [`blueprints/`](../blueprints/README.md) поставляются 3 готовых блюпринта под Home Assistant `2026.9+`:
 
-1. **`blueprints/automation/Eugen417/space_weather_telegram_alerts.yaml`** — уведомления в **Telegram Bot** (`notify.telegram_bot_*`) о начале магнитной бури, вероятности полярного сияния, вспышках `C/M/X` и ежедневная сводка с инлайн-кнопками получения живых снимков короны Солнца `171 Å` и карты овала сияний.
-2. **`blueprints/automation/Eugen417/space_weather_vk_alerts.yaml`** — аналогичный блюпринт для **ВКонтакте (`vk_notify`)** со всплывающими снэкбарами и инлайн-клавиатурой.
-3. **`blueprints/script/Eugen417/space_weather_yandex_station_briefing.yaml`** — голосовой скрипт для **Яндекс Станции (Алисы)** с приветствием по времени суток (`Доброе утро / день / вечер / ночь`).
+1. **Telegram Bot** (`notify.telegram_bot_*`) — [`space_weather_telegram_alerts.yaml`](../blueprints/automation/Eugen417/space_weather_telegram_alerts.yaml)
+   [![Import Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FEugen417%2FHA_xras_space_weather%2Fblob%2Fmain%2Fblueprints%2Fautomation%2FEugen417%2Fspace_weather_telegram_alerts.yaml)
+2. **ВКонтакте (`VK Notify`)** — [`space_weather_vk_alerts.yaml`](../blueprints/automation/Eugen417/space_weather_vk_alerts.yaml)
+   [![Import Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FEugen417%2FHA_xras_space_weather%2Fblob%2Fmain%2Fblueprints%2Fautomation%2FEugen417%2Fspace_weather_vk_alerts.yaml)
+3. **Яндекс Станция (Алиса)** — [`space_weather_yandex_station_briefing.yaml`](../blueprints/script/Eugen417/space_weather_yandex_station_briefing.yaml)
+   [![Import Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FEugen417%2FHA_xras_space_weather%2Fblob%2Fmain%2Fblueprints%2Fscript%2FEugen417%2Fspace_weather_yandex_station_briefing.yaml)
 
 Готовые YAML-примеры лежат в [`examples/yandex_station_briefing.yaml`](../examples/yandex_station_briefing.yaml) и [`examples/lovelace_showcase.yaml`](../examples/lovelace_showcase.yaml).
+
+---
+
+## 5. Интеграция с E-Ink экранами (Inker / TRMNL / ESPHome / Tessera)
+
+Интеграция автоматически создаёт диагностическую сущность **`sensor.<slug>_telemetry_hub`**, содержащую единый сбалансированный JSON-пакет (`< 12 КБ`, с запасом под лимит БД Recorder HA) со всеми актуальными значениями, нотацией `kp_notation` (`2+` / `3-`), 3/27-дневными прогнозами, 24-часовой историей сияний, вспышками, пятнами и солнечным ветром — больше не нужно вручную собирать `template:` сенсор в `configuration.yaml`!

@@ -27,8 +27,13 @@ _HOUR_KEY_RE = re.compile(r"^h(\d{2})$")
 
 
 def slugify_location(name: str) -> str:
-    """Convert any Russian or Latin settlement name into a clean entity slug."""
+    """Convert any Russian or Latin settlement name into a clean canonical entity slug."""
     raw = (name or "").strip().lower()
+    if raw in CITIES:
+        return raw
+    for alias, info in CITIES.items():
+        if info["name"].lower() == raw:
+            return alias
     buf: list[str] = []
     for ch in raw:
         if ch in _CYRILLIC_TRANSLIT:
@@ -39,6 +44,30 @@ def slugify_location(name: str) -> str:
             buf.append("_")
     slug = re.sub(r"_+", "_", "".join(buf)).strip("_")
     return slug or "home"
+
+
+def format_kp_notation(kp_val: Any) -> str:
+    """Format numeric Kp into traditional Bartels/IKI RAN notation ('0', '2+', '3-')."""
+    num = is_valid_number(kp_val, allow_negative=False)
+    if num is None:
+        return "—"
+    if num == 0.0:
+        return "0"
+    base = round(num)
+    diff = num - base
+    if abs(diff) < 0.2:
+        return str(int(base))
+    return f"{int(base)}+" if diff > 0 else f"{int(base)}-"
+
+
+def format_solar_wind_temp(temp_val: Any) -> str:
+    """Format plasma temperature into compact '166k K' notation."""
+    num = is_valid_number(temp_val, allow_negative=False)
+    if num is None or num <= 0:
+        return "—"
+    if num >= 1000:
+        return f"{int(round(num / 1000.0))}k K"
+    return f"{int(round(num))} K"
 
 
 def english_city_title(alias: str, custom_name: str = "") -> str:
@@ -812,6 +841,62 @@ def build_space_weather_briefing(
         "aurora_probability": aurora_prob,
         "solar_xray_class": xray_cls,
     }
+
+
+def build_display_telemetry_payload(
+    data: dict[str, Any],
+    location_name: str,
+) -> dict[str, Any]:
+    """Build a compact (<12 KB) unified JSON-ready attribute bundle for E-Ink / ESPHome."""
+    kp_now = data.get("kp_current")
+    p_today = data.get("xras_storm_prob_today", [100, 0, 0])
+    p_tmrw = data.get("xras_storm_prob_tomorrow", [100, 0, 0])
+    aur_hist = (data.get("aurora_history") or [])[::2][:48]  # 30-min step over 24h
+
+    return {
+        "location": location_name,
+        "updated_at": data.get("updated_at_iso", ""),
+        "kp_current": kp_now,
+        "kp_notation": format_kp_notation(kp_now),
+        "storm_level": data.get("storm_level", "calm"),
+        "status_text": data.get("kp_status_text", ""),
+        "kp_today": data.get("kp_forecast_today"),
+        "kp_tomorrow": data.get("kp_forecast_tomorrow"),
+        "kp_max_24h": data.get("kp_max_24h"),
+        "forecast27_kp": data.get("forecast27_max_kp"),
+        "prob_today_list": p_today,
+        "prob_tomorrow_list": p_tmrw,
+        "storm_prob_today": p_today,
+        "storm_prob_tomorrow": p_tmrw,
+        "history_3d": data.get("kp_3d_array", []),
+        "forecast_3d_array": data.get("forecast_3d_array", []),
+        "forecast27_array": (data.get("forecast27_array") or [])[:27],
+        "aurora_prob": data.get("aurora_probability_local", 0.0),
+        "aurora_index": data.get("aurora_index_latest"),
+        "dark_sky": data.get("dark_sky", False),
+        "solar_elevation": data.get("solar_elevation"),
+        "aurora_history": aur_hist,
+        "xray_class": data.get("solar_xray_class", "—"),
+        "xray_current": data.get("solar_xray_latest"),
+        "flare_status": data.get("solar_flare_current_status", ""),
+        "flare_info": data.get("solar_flare_last_info", ""),
+        "flare_index": data.get("flare_index", "—"),
+        "flare_summary": data.get("flare_summary", ""),
+        "flares_list": (data.get("flares_list") or [])[:5],
+        "f10_today": data.get("f10_forecast_today"),
+        "sunspots_total_groups": data.get("sunspots_total_groups", 0),
+        "sunspots_total_area": data.get("sunspots_total_area", 0),
+        "sunspots_list": (data.get("sunspots_list") or [])[:5],
+        "swv_current": data.get("swv_current"),
+        "sw_temp": data.get("sw_temp"),
+        "sw_temp_formatted": format_solar_wind_temp(data.get("sw_temp")),
+        "sw_density": data.get("sw_density"),
+        "sw_bt": data.get("sw_bt"),
+        "sw_bz": data.get("sw_bz"),
+        "sw_history_v": (data.get("swv_history") or [])[:30],
+        "sw_history_bz": (data.get("swbz_history") or [])[:30],
+    }
+
 
 
 

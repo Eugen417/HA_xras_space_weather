@@ -2,7 +2,7 @@
 
 <img src="custom_components/xras_space_weather/brand/icon@2x.png" alt="Space Weather IKI RAN" width="132" />
 
-# 🌌 Space Weather IKI RAN `v4.0.0`
+# 🌌 Space Weather IKI RAN `v4.0.1`
 
 [![Release](badges/release.svg)](https://github.com/Eugen417/HA_xras_space_weather/releases)
 [![Home Assistant](badges/home_assistant.svg)](https://www.home-assistant.io/)
@@ -10,7 +10,7 @@
 [![Data](badges/iki_ran_api.svg)](https://xras.ru)
 [![License](badges/license.svg)](LICENSE)
 
-**🇬🇧 [English Documentation](README.en.md)** · **⚙️ [Гид по карточкам и автоматизациям](docs/AUTOMATIONS_AND_CARDS.md)**
+**🇬🇧 [English Documentation](README.en.md)** · **🔔 [Каталог Blueprints](blueprints/README.md)** · **⚙️ [Гид по карточкам и автоматизациям](docs/AUTOMATIONS_AND_CARDS.md)**
 
 Премиальная интеграция космической погоды для **Home Assistant `2026.9+`** на базе телеметрии **Лаборатории солнечной астрономии ИКИ РАН и ИСЗФ СО РАН (`xras.ru`)** и глобальной модели аврорального овала **OVATION-Prime (`1°×1°`)**. Включает модульный пакет из **4 стеклянных карточек и мини-бейджа** в эстетике *SmartPlex*, *visionOS* и *Origami* с поддержкой **любого населённого пункта на карте мира**.
 
@@ -45,29 +45,36 @@
    - **Справочник ИКИ РАН** — выбор одного из 399 опорных городов `xras.ru`.
 4. Все 4 карточки и мини-бейдж регистрируются автоматически — откройте редактор дашборда и выберите нужную карточку **Космическая погода** в визуальном каталоге.
 
+> ⚠️ **ВАЖНО при обновлении со старых версий (`v3.x` и ниже):**
+> 1. **Удалите старые карточки** `space-weather-card` прежнего образца со своих дашбордов и добавьте обновлённые карточки из визуального каталога.
+> 2. Перейдите в **Настройки → Панели управления → три точки (⋮) → Ресурсы** и **удалите все старые записи** вида `/api/xras_sw_static/space-weather-card.js?...`, `/hacsfiles/.../space-weather-card.js` или `/local/.../space-weather-card.js` *(в `v4.x` пакет карточек подключается автоматически без засорения раздела «Ресурсы»)*.
+> 3. **Очистите кэш фронтенда:** нажмите `Ctrl+F5` (`Cmd+Shift+R` на macOS) в браузере, а в приложении Home Assistant Companion выполните *Настройки → Приложение Companion → Отладка → Сбросить кэш фронтенда*.
+
 ---
 
 ## 📊 Датчики и бинарные триггеры
 
-### Основные сенсоры (`sensor.<slug>_*`)
+### Сенсоры (`sensor.<slug>_*`, 18 сущностей)
 | Сенсор | Ед. | Назначение |
 |---|---|---|
-| `kp_current` | `Kp` | Текущий геомагнитный индекс `Kp` (без ночных провалов в `00:00`) |
+| `kp_current` | `Kp` | Текущий геомагнитный индекс `Kp` (без ночных провалов в `00:00`, балл `2+`/`3-` в `kp_notation`) |
 | `storm_level` | `enum` | Уровень по шкале `calm` (`G0`), `unsettled` (`Kp 4`), `g1`–`g5` |
 | `kp_forecast_today` | `Kp` | Ожидаемый максимум `Kp` на сегодня |
 | `kp_forecast_tomorrow` | `Kp` | Прогноз максимума `Kp` на завтра |
 | `kp_max_24h` | `Kp` | Скользящий пик `Kp` на ближайшие 24 часа |
 | `xras_storm_probability` | `%` | Вероятность геомагнитных возмущений / бури сегодня |
-| `aurora_probability_local` | `%` | Вероятность полярного сияния в зените для вашей точки + атрибут `dark_sky` |
+| `aurora_probability_local` | `%` | Вероятность полярного сияния в зените для вашей точки + `dark_sky` и 24ч кривая |
 | `aurora_index_latest` | `AI` | Планетарный индекс мощности полярных сияний |
-| `solar_xray_class` | — | Текущий класс рентгеновского излучения Солнца (`A/B/C/M/X`) |
+| `solar_xray_class` | — | Наглядный класс рентгеновского излучения Солнца (`A/B/C/M/X`, например `C3.9`) |
 | `solar_flare_current_status` | — | Статус вспышечной активности и список вспышек за 24 часа |
 | `solar_flare_last_info` | — | Сводка о последней зарегистрированной вспышке |
-| `swv_current` | `км/с` | Скорость солнечного ветра |
-| `sw_bz` | `нТл` | Межпланетная компонента магнитного поля `Bz` (южный `-Bz` усиливает сияния) |
-| `f10_forecast_today` | `sfu` | Индекс радиоизлучения Солнца `F10.7` и активные области пятен |
+| `swv_current` | `km/s` | Скорость солнечного ветра + температура `166k K`, плотность, `Bt`/`Bz` и часовые графики |
+| `sw_bz` | `nT` | Межпланетная компонента магнитного поля `Bz` (южный `-Bz` усиливает сияния) |
+| `f10_forecast_today` | `sfu` | Индекс радиоизлучения Солнца `F10.7` |
+| `sunspots_count` | — | Активные области солнечных пятен + суммарная площадь и ТОП-5 групп |
+| `forecast27_max_kp` | `Kp` | Долгосрочный пик `Kp` и массив прогноза на 27 дней |
+| `telemetry_hub` | `Kp` | **Диагностический JSON-хаб** для внешних экранов (*Inker / TRMNL / ESPHome / Tessera*) — все метрики и графики `< 12 КБ` в одной сущности без ручных `template:` сенсоров |
 | `solar_xray_latest` | `W/m²` | Сырой поток рентгеновского излучения *(выключен по умолчанию)* |
-| `forecast27_max_kp` | `Kp` | Долгосрочный пик `Kp` на 27 дней *(выключен по умолчанию)* |
 
 ### Бинарные сенсоры для автоматизаций (`binary_sensor.<slug>_*`)
 - `magnetic_storm` — включается при `Kp >= storm_kp_threshold` (по умолчанию `5.0`, настраивается в **Параметрах** интеграции).
@@ -76,13 +83,17 @@
 
 ---
 
-## 🔔 Блюпринты (Telegram, ВКонтакте) и Яндекс Станция
+## 🔔 Готовые Blueprints (Telegram, ВКонтакте, Яндекс Станция)
 
-- **Telegram Bot (`2026.9+`):** [`blueprints/automation/Eugen417/space_weather_telegram_alerts.yaml`](blueprints/automation/Eugen417/space_weather_telegram_alerts.yaml) — мгновенные алерты о бурях, сияниях и вспышках + ежедневная сводка с инлайн-кнопками получения живых снимков короны Солнца `171 Å` и карты аврорального овала.
-- **ВКонтакте (`VK Notify`):** [`blueprints/automation/Eugen417/space_weather_vk_alerts.yaml`](blueprints/automation/Eugen417/space_weather_vk_alerts.yaml) — инлайн-кнопки ВК, снэкбары и вложения без `allowlist_external_dirs`.
-- **Яндекс Станция (Алиса):**
-  - Блюпринт скрипта: [`blueprints/script/Eugen417/space_weather_yandex_station_briefing.yaml`](blueprints/script/Eugen417/space_weather_yandex_station_briefing.yaml)
-  - Готовые YAML-скрипты (в 1 действие `xras_space_weather.announce_yandex_station` и расширенный Jinja2-шаблон): [`examples/yandex_station_briefing.yaml`](examples/yandex_station_briefing.yaml)
+Подробное описание и локальная установка: **[`blueprints/README.md`](blueprints/README.md)**.
+
+| Назначение | Чертёж | Быстрый импорт в Home Assistant |
+|---|---|---|
+| **Telegram Bot (`2026.9+`)** — бури, сияния, вспышки + инлайн-кнопки снимков `171 Å` и овала | [`space_weather_telegram_alerts.yaml`](blueprints/automation/Eugen417/space_weather_telegram_alerts.yaml) | [![Import Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FEugen417%2FHA_xras_space_weather%2Fblob%2Fmain%2Fblueprints%2Fautomation%2FEugen417%2Fspace_weather_telegram_alerts.yaml) |
+| **ВКонтакте (`VK Notify`)** — алерты, инлайн-клавиатура ВК и снэкбары | [`space_weather_vk_alerts.yaml`](blueprints/automation/Eugen417/space_weather_vk_alerts.yaml) | [![Import Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FEugen417%2FHA_xras_space_weather%2Fblob%2Fmain%2Fblueprints%2Fautomation%2FEugen417%2Fspace_weather_vk_alerts.yaml) |
+| **Яндекс Станция (Алиса)** — голосовая сводка с приветствием по времени суток | [`space_weather_yandex_station_briefing.yaml`](blueprints/script/Eugen417/space_weather_yandex_station_briefing.yaml) | [![Import Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FEugen417%2FHA_xras_space_weather%2Fblob%2Fmain%2Fblueprints%2Fscript%2FEugen417%2Fspace_weather_yandex_station_briefing.yaml) |
+
+- Готовые YAML-скрипты для Яндекс Станции: [`examples/yandex_station_briefing.yaml`](examples/yandex_station_briefing.yaml).
 
 ---
 

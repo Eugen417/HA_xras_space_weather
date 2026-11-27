@@ -1,4 +1,4 @@
-"""Sensor platform for Space Weather IKI RAN v4.0.0."""
+"""Sensor platform for Space Weather IKI RAN v4.0.1 Super Pro."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE, UnitOfSpeed
+from homeassistant.const import PERCENTAGE, EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -21,6 +21,11 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN, MEDIA_PROXY_URL_BASE, STORM_LEVEL_OPTIONS
 from .coordinator import XrasDataUpdateCoordinator
 from .models import XrasConfigEntry, XrasLocationConfig
+from .parser import (
+    build_display_telemetry_payload,
+    format_kp_notation,
+    format_solar_wind_temp,
+)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -37,7 +42,7 @@ SENSOR_DESCRIPTIONS: tuple[XrasSensorDescription, ...] = (
         translation_key="kp_current",
         native_unit_of_measurement="Kp",
         state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=2,
+        suggested_display_precision=1,
         numeric=True,
     ),
     XrasSensorDescription(
@@ -51,7 +56,7 @@ SENSOR_DESCRIPTIONS: tuple[XrasSensorDescription, ...] = (
         translation_key="kp_forecast_today",
         native_unit_of_measurement="Kp",
         state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=2,
+        suggested_display_precision=1,
         numeric=True,
     ),
     XrasSensorDescription(
@@ -59,7 +64,7 @@ SENSOR_DESCRIPTIONS: tuple[XrasSensorDescription, ...] = (
         translation_key="kp_forecast_tomorrow",
         native_unit_of_measurement="Kp",
         state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=2,
+        suggested_display_precision=1,
         numeric=True,
     ),
     XrasSensorDescription(
@@ -67,7 +72,7 @@ SENSOR_DESCRIPTIONS: tuple[XrasSensorDescription, ...] = (
         translation_key="kp_max_24h",
         native_unit_of_measurement="Kp",
         state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=2,
+        suggested_display_precision=1,
         numeric=True,
     ),
     XrasSensorDescription(
@@ -91,7 +96,7 @@ SENSOR_DESCRIPTIONS: tuple[XrasSensorDescription, ...] = (
         translation_key="aurora_index_latest",
         native_unit_of_measurement="AI",
         state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=2,
+        suggested_display_precision=1,
         numeric=True,
     ),
     XrasSensorDescription(
@@ -117,8 +122,7 @@ SENSOR_DESCRIPTIONS: tuple[XrasSensorDescription, ...] = (
     XrasSensorDescription(
         key="swv_current",
         translation_key="swv_current",
-        device_class=SensorDeviceClass.SPEED,
-        native_unit_of_measurement=UnitOfSpeed.KILOMETERS_PER_SECOND,
+        native_unit_of_measurement="km/s",
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=0,
         numeric=True,
@@ -140,12 +144,26 @@ SENSOR_DESCRIPTIONS: tuple[XrasSensorDescription, ...] = (
         numeric=True,
     ),
     XrasSensorDescription(
+        key="sunspots_count",
+        translation_key="sunspots_count",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        numeric=True,
+    ),
+    XrasSensorDescription(
         key="forecast27_max_kp",
         translation_key="forecast27_max_kp",
         native_unit_of_measurement="Kp",
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=1,
-        entity_registry_enabled_default=False,
+        numeric=True,
+    ),
+    XrasSensorDescription(
+        key="telemetry_hub",
+        translation_key="telemetry_hub",
+        native_unit_of_measurement="Kp",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        suggested_display_precision=1,
         numeric=True,
     ),
 )
@@ -187,6 +205,7 @@ class XrasSensor(CoordinatorEntity[XrasDataUpdateCoordinator], SensorEntity):
         city = location.display_name(is_ru)
         self._attr_unique_id = f"xras_{location.slug}_{description.key}"
         self._attr_suggested_object_id = f"{location.slug}_{description.key}"
+        self.entity_id = f"sensor.{location.slug}_{description.key}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, location.slug)},
             name=f"Космическая погода ({city})" if is_ru else f"Space Weather ({city})",
@@ -206,7 +225,12 @@ class XrasSensor(CoordinatorEntity[XrasDataUpdateCoordinator], SensorEntity):
         if key == "xras_storm_probability":
             probs = data.get("xras_storm_prob_today", [100, 0, 0])
             return int(probs[1]) + int(probs[2])
-        val = data.get(key)
+        if key == "sunspots_count":
+            return int(data.get("sunspots_total_groups", 0))
+        if key == "telemetry_hub":
+            val = data.get("kp_current")
+        else:
+            val = data.get(key)
         if val in (None, "null", "unknown", ""):
             return None
         if self.entity_description.numeric:
@@ -239,8 +263,18 @@ class XrasSensor(CoordinatorEntity[XrasDataUpdateCoordinator], SensorEntity):
         p_today = data.get("xras_storm_prob_today", [100, 0, 0])
         p_tmrw = data.get("xras_storm_prob_tomorrow", [100, 0, 0])
 
+        if key == "telemetry_hub":
+            attrs.update(
+                build_display_telemetry_payload(
+                    data,
+                    self._location.display_name_ru,
+                )
+            )
+            return attrs
+
         if key == "kp_current":
             attrs.update({
+                "kp_notation": format_kp_notation(data.get("kp_current")),
                 "storm_level": data.get("storm_level", "calm"),
                 "status_text": data.get("kp_status_text", ""),
                 "kp_forecast_today": data.get("kp_forecast_today"),
@@ -305,28 +339,38 @@ class XrasSensor(CoordinatorEntity[XrasDataUpdateCoordinator], SensorEntity):
                     f"{MEDIA_PROXY_URL_BASE}/sun_hmi.webp" if media.get("sun_hmi") else ""
                 ),
             })
-        elif key == "f10_forecast_today":
+        elif key in ("f10_forecast_today", "sunspots_count"):
             spots = data.get("sunspots_list", [])
             attrs.update({
+                "f10_today": data.get("f10_forecast_today"),
                 "sunspots_total_groups": data.get("sunspots_total_groups", 0),
                 "sunspots_total_area": data.get("sunspots_total_area", 0),
                 "sunspots_items": spots,
                 "sunspots_list": json.dumps(spots, ensure_ascii=False),
             })
         elif key in ("swv_current", "sw_bz"):
-            hist_v = data.get("swv_history", [])
+            hist_v = (data.get("swv_history") or [])[:45]
+            hist_n = (data.get("swn_history") or [])[:45]
+            hist_t = (data.get("swt_history") or [])[:45]
+            hist_bt = (data.get("swbt_history") or [])[:45]
+            hist_bz = (data.get("swbz_history") or [])[:45]
             attrs.update({
                 "swv_current": data.get("swv_current"),
                 "sw_density": data.get("sw_density"),
                 "sw_temp": data.get("sw_temp"),
+                "sw_temp_formatted": format_solar_wind_temp(data.get("sw_temp")),
                 "sw_bt": data.get("sw_bt"),
                 "sw_bz": data.get("sw_bz"),
                 "history": hist_v,
                 "sw_history_v": hist_v,
-                "sw_history_n": data.get("swn_history", []),
-                "sw_history_t": data.get("swt_history", []),
-                "sw_history_bt": data.get("swbt_history", []),
-                "sw_history_bz": data.get("swbz_history", []),
+                "sw_history_n": hist_n,
+                "sw_history_t": hist_t,
+                "sw_history_bt": hist_bt,
+                "sw_history_bz": hist_bz,
+                "history_density": hist_n,
+                "history_temp": hist_t,
+                "history_bt": hist_bt,
+                "history_bz": hist_bz,
                 "enlil_proxy": f"{MEDIA_PROXY_URL_BASE}/enlil.webp" if media.get("enlil") else "",
             })
         elif key == "forecast27_max_kp":
