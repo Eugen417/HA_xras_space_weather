@@ -257,7 +257,7 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
         self.assertEqual(keys[2:], sorted(keys[2:]), "manifest.json keys after domain/name must be alphabetical")
         self.assertEqual(manifest["domain"], "xras_space_weather")
         self.assertEqual(manifest["requirements"], [])
-        self.assertEqual(manifest["version"], "4.1.1")
+        self.assertEqual(manifest["version"], "4.1.2")
         self.assertEqual(manifest["version"], const_mod.FRONTEND_CARD_VERSION)
         self.assertIn(f"V{manifest['version']}", (ROOT_DIR / "badges" / "release.svg").read_text(encoding="utf-8"))
         self.assertTrue(1 <= len(manifest.get("categories", [])) <= 3)
@@ -426,7 +426,10 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
             parsed_doc = yaml.load(yp.read_text(encoding="utf-8"), Loader=_HALoader)
             _walk_templates(parsed_doc, rel)
 
-        # Live runtime render simulation (manual UI run vs trigger vs callback button)
+        strict_env = jinja2.Environment(undefined=jinja2.StrictUndefined)
+        strict_env.filters["from_json"] = lambda s: json.loads(s) if isinstance(s, str) else s
+
+        # Live runtime render simulation (manual UI run vs trigger vs callback button) + keyboard schemas
         for name in (
             "space_weather_telegram_alerts.yaml",
             "space_weather_telegram_alerts_en.yaml",
@@ -437,26 +440,61 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
                 (ROOT_DIR / "blueprints" / "automation" / "Eugen417" / name).read_text(encoding="utf-8"),
                 Loader=_HALoader,
             )
+            top_vars = bp_doc["variables"]
+            if "telegram" in name:
+                tg_kb = top_vars["tg_kb"]
+                self.assertIsInstance(tg_kb, list)
+                for row in tg_kb:
+                    self.assertIsInstance(row, list)
+                    for btn in row:
+                        self.assertIsInstance(btn, list)
+                        self.assertEqual(len(btn), 2, f"Telegram button must be [label, data] pair in {name}")
+                        self.assertTrue(all(isinstance(x, str) and x for x in btn))
+            else:
+                vk_kb = top_vars["vk_kb"]
+                self.assertIsInstance(vk_kb, dict, f"VK keyboard must be dict in {name}")
+                self.assertIs(vk_kb.get("inline"), True)
+                self.assertIsInstance(vk_kb.get("buttons"), list)
+                for row in vk_kb["buttons"]:
+                    self.assertIsInstance(row, list)
+                    for btn in row:
+                        self.assertIsInstance(btn, dict)
+                        act = btn.get("action")
+                        self.assertIsInstance(act, dict)
+                        self.assertEqual(act.get("type"), "callback")
+                        self.assertTrue(isinstance(act.get("label"), str) and act["label"])
+                        self.assertIsInstance(act.get("payload"), dict)
+                        self.assertIn("cmd", act["payload"])
+                        self.assertIn(btn.get("color"), ("primary", "secondary", "positive", "negative"))
+
             vars_block = bp_doc["actions"][1]["variables"]
             choose_block = bp_doc["actions"][-1]["choose"]
+            cb_cond_tpl = bp_doc["conditions"][0]["conditions"][2]["value_template"]
 
-            # 1. Manual run from HA UI (no `trigger` variable defined)
+            # 1a. Manual run without `trigger`
             ctx_manual = {
-                "brief": {"message": "OK", "sun_corona_url": "https://ha/sun.jpg", "aurora_map_url": "https://ha/aur.jpg"},
+                "brief": {"message": "OK", "sun_corona_url": "http://127.0.0.1:8123/sun.jpg", "aurora_map_url": "http://127.0.0.1:8123/aur.jpg"},
                 "notify_entity": "notify.vk",
                 "show_snackbar": True,
             }
-            trig_id = env.from_string(vars_block["trig_id"]).render(**ctx_manual)
-            is_cb = env.from_string(vars_block["is_cb"]).render(**ctx_manual, trig_id=trig_id) == "True"
-            prefix = env.from_string(vars_block["prefix"]).render(**ctx_manual, trig_id=trig_id).strip()
+            trig_id = strict_env.from_string(vars_block["trig_id"]).render(**ctx_manual)
+            is_cb = strict_env.from_string(vars_block["is_cb"]).render(**ctx_manual, trig_id=trig_id) == "True"
+            prefix = strict_env.from_string(vars_block["prefix"]).render(**ctx_manual, trig_id=trig_id).strip()
             self.assertEqual(trig_id, "")
             self.assertFalse(is_cb)
             self.assertEqual(prefix, "")
+            self.assertEqual(strict_env.from_string(cb_cond_tpl).render(**ctx_manual).strip(), "False")
+
+            # 1b. Manual run from HA UI where `trigger = {"platform": None}` (no `id` key!)
+            ctx_ha_manual = dict(ctx_manual, trigger={"platform": None})
+            trig_id_ha = strict_env.from_string(vars_block["trig_id"]).render(**ctx_ha_manual)
+            self.assertEqual(trig_id_ha, "")
+            self.assertEqual(strict_env.from_string(cb_cond_tpl).render(**ctx_ha_manual).strip(), "False")
 
             # 2. Storm trigger run
             ctx_storm = dict(ctx_manual, trigger={"id": "storm"})
-            trig_storm = env.from_string(vars_block["trig_id"]).render(**ctx_storm)
-            prefix_storm = env.from_string(vars_block["prefix"]).render(**ctx_storm, trig_id=trig_storm).strip()
+            trig_storm = strict_env.from_string(vars_block["trig_id"]).render(**ctx_storm)
+            prefix_storm = strict_env.from_string(vars_block["prefix"]).render(**ctx_storm, trig_id=trig_storm).strip()
             self.assertEqual(trig_storm, "storm")
             self.assertIn("🚨", prefix_storm)
 
@@ -465,10 +503,11 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
                 cmd = "/sw_en_sun" if "_en" in name else "/sw_sun"
                 ctx_cb = {
                     "trigger": {"id": "tg_cb", "event": {"data": {"data": cmd}}},
-                    "brief": {"message": "OK", "sun_corona_url": "https://ha/sun.jpg"},
+                    "brief": {"message": "OK", "sun_corona_url": "http://127.0.0.1:8123/sun.jpg"},
                 }
+                self.assertEqual(strict_env.from_string(cb_cond_tpl).render(**ctx_cb).strip(), "True")
                 cond_tpl = choose_block[0]["sequence"][1]["choose"][0]["conditions"][0]["value_template"]
-                self.assertEqual(env.from_string(cond_tpl).render(**ctx_cb, cb_cmd=cmd), "True")
+                self.assertEqual(strict_env.from_string(cond_tpl).render(**ctx_cb, cb_cmd=cmd), "True")
             else:
                 cmd = "sw_en_sun" if "_en" in name else "sw_sun"
                 ctx_cb = {
@@ -476,11 +515,12 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
                         "id": "vk_cb",
                         "event": {"data": {"entity_id": "notify.vk", "payload": json.dumps({"cmd": cmd})}},
                     },
-                    "brief": {"message": "OK", "sun_corona_url": "https://ha/sun.jpg"},
+                    "brief": {"message": "OK", "sun_corona_url": "http://127.0.0.1:8123/sun.jpg"},
                     "notify_entity": "notify.vk",
                 }
+                self.assertEqual(strict_env.from_string(cb_cond_tpl).render(**ctx_cb).strip(), "True")
                 cond_tpl = choose_block[0]["conditions"][0]["value_template"]
-                self.assertEqual(env.from_string(cond_tpl).render(**ctx_cb, is_cb=True, cb_cmd=cmd), "True")
+                self.assertEqual(strict_env.from_string(cond_tpl).render(**ctx_cb, is_cb=True, cb_cmd=cmd), "True")
 
 
 

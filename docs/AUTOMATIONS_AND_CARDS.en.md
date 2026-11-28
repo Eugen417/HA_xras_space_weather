@@ -1,4 +1,4 @@
-# Cards, Geolocation & Automations Guide (`v4.1.1`)
+# Cards, Geolocation & Automations Guide (`v4.1.2`)
 
 **🇷🇺 [Русская версия](AUTOMATIONS_AND_CARDS.md)** | **🇬🇧 English**
 

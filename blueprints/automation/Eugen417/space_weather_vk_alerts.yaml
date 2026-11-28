@@ -67,15 +67,26 @@ variables:
   daily_enabled: !input enable_daily_schedule
   show_snackbar: !input show_snackbar
   vk_kb:
-    - - label: "📊 Сводка"
-        color: secondary
-        payload: { cmd: sw_summary }
-      - label: "☀️ Солнце 171Å"
-        color: primary
-        payload: { cmd: sw_sun }
-      - label: "🌌 Овал"
-        color: positive
-        payload: { cmd: sw_aurora }
+    inline: true
+    buttons:
+      - - action:
+            type: callback
+            label: "📊 Сводка"
+            payload:
+              cmd: sw_summary
+          color: secondary
+        - action:
+            type: callback
+            label: "☀️ Солнце 171Å"
+            payload:
+              cmd: sw_sun
+          color: primary
+        - action:
+            type: callback
+            label: "🌌 Овал"
+            payload:
+              cmd: sw_aurora
+          color: positive
 
 triggers:
   - trigger: state
@@ -113,9 +124,10 @@ conditions:
             value_template: "{{ daily_enabled }}"
       - condition: template
         value_template: >-
-          {% set raw_p = trigger.event.data.get('payload', {}) if (trigger is defined and trigger.id == 'vk_cb') else {} %}
+          {% set is_vk = trigger is defined and trigger is mapping and trigger.get('id') == 'vk_cb' %}
+          {% set raw_p = trigger.event.data.get('payload', {}) if is_vk else {} %}
           {% set p = (raw_p | from_json) if (raw_p is string and raw_p.startswith('{')) else (raw_p if raw_p is mapping else {}) %}
-          {{ trigger is defined and trigger.id == 'vk_cb'
+          {{ is_vk
              and trigger.event.data.get('entity_id') == notify_entity
              and p.get('cmd') in ['sw_summary', 'sw_sun', 'sw_aurora'] }}
 
@@ -128,7 +140,7 @@ actions:
     response_variable: brief
 
   - variables:
-      trig_id: "{{ trigger.id if trigger is defined else '' }}"
+      trig_id: "{{ (trigger.get('id') | default('', true)) if (trigger is defined and trigger is mapping) else '' }}"
       is_cb: "{{ trig_id == 'vk_cb' }}"
       cb_p: >-
         {% if is_cb %}

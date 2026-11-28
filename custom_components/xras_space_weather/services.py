@@ -76,24 +76,56 @@ def _resolve_runtime(hass: HomeAssistant, entry_id: str | None) -> XrasRuntimeDa
     )
 
 
+def _build_loopback_base_url(hass: HomeAssistant) -> str:
+    """Build direct loopback HTTP(S) base URL to HomeAssistantView.
+
+    Both `telegram_bot` and `vk_notify` fetch `url` inside the Home Assistant
+    process itself. Using the local loopback interface avoids router hairpin NAT
+    and external reverse-proxy issues without requiring `allowlist_external_dirs`.
+    """
+    http_comp = getattr(hass, "http", None)
+    if http_comp is not None:
+        scheme = "https" if getattr(http_comp, "ssl_certificate", None) else "http"
+        port = int(getattr(http_comp, "server_port", 8123) or 8123)
+        host = "127.0.0.1"
+        raw_hosts = getattr(http_comp, "server_host", None)
+        if raw_hosts:
+            hosts = [raw_hosts] if isinstance(raw_hosts, str) else list(raw_hosts)
+            if hosts and not any(
+                h in ("0.0.0.0", "::", "127.0.0.1", "localhost") for h in hosts
+            ):
+                first_host = str(hosts[0]).strip()
+                if first_host:
+                    host = (
+                        f"[{first_host}]"
+                        if ":" in first_host and not first_host.startswith("[")
+                        else first_host
+                    )
+        return f"{scheme}://{host}:{port}"
+
+    try:
+        return get_url(hass, prefer_external=False).rstrip("/")
+    except Exception:  # noqa: BLE001
+        try:
+            return get_url(hass, prefer_external=True).rstrip("/")
+        except Exception:  # noqa: BLE001
+            return ""
+
+
 def _build_signed_media_urls(hass: HomeAssistant, data: dict[str, Any]) -> dict[str, str]:
-    """Generate short-lived (10 min) signed URLs for Telegram / VK Notify attachments."""
+    """Generate short-lived (10 min) signed JPEG URLs for Telegram / VK Notify attachments."""
     media_urls: dict[str, str] = data.get("media_urls") or {}
     if not media_urls:
         return {}
-    try:
-        base = get_url(hass, prefer_external=True)
-    except Exception:  # noqa: BLE001
-        try:
-            base = get_url(hass, prefer_external=False)
-        except Exception:  # noqa: BLE001
-            return {}
+    base = _build_loopback_base_url(hass)
+    if not base:
+        return {}
 
     signed: dict[str, str] = {}
     for kind in ("sun_corona", "sun_hmi", "aurora_map", "enlil"):
         if not media_urls.get(kind):
             continue
-        path = f"{MEDIA_PROXY_URL_BASE}/{kind}.webp"
+        path = f"{MEDIA_PROXY_URL_BASE}/{kind}.jpg"
         try:
             signed_path = async_sign_path(hass, path, timedelta(minutes=10))
             signed[f"{kind}_url"] = f"{base.rstrip('/')}{signed_path}"

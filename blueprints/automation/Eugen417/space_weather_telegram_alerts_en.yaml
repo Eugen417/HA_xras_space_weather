@@ -62,9 +62,12 @@ variables:
   city_label: !input city_override
   daily_enabled: !input enable_daily_schedule
   tg_kb:
-    - - "📊 Summary:/sw_en_summary"
-      - "☀️ Sun 171Å:/sw_en_sun"
-      - "🌌 Aurora Oval:/sw_en_aurora"
+    - - - "📊 Summary"
+        - "/sw_en_summary"
+      - - "☀️ Sun 171Å"
+        - "/sw_en_sun"
+      - - "🌌 Aurora Oval"
+        - "/sw_en_aurora"
 
 triggers:
   - trigger: state
@@ -102,8 +105,8 @@ conditions:
             value_template: "{{ daily_enabled }}"
       - condition: template
         value_template: >-
-          {{ trigger is defined and trigger.id == 'tg_cb'
-             and (trigger.event.data.get('data') | default('', true)).startswith('/sw_en_') }}
+          {% set is_tg = trigger is defined and trigger is mapping and trigger.get('id') == 'tg_cb' %}
+          {{ is_tg and (trigger.event.data.get('data') | default('', true)).startswith('/sw_en_') }}
 
 actions:
   - action: xras_space_weather.get_briefing
@@ -115,7 +118,7 @@ actions:
     response_variable: brief
 
   - variables:
-      trig_id: "{{ trigger.id if trigger is defined else '' }}"
+      trig_id: "{{ (trigger.get('id') | default('', true)) if (trigger is defined and trigger is mapping) else '' }}"
       is_cb: "{{ trig_id == 'tg_cb' }}"
       cb_cmd: "{{ trigger.event.data.get('data', '') if is_cb else '' }}"
       prefix: >-

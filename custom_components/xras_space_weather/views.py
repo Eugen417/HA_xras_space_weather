@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import logging
 import time
 from typing import Any
@@ -36,6 +37,20 @@ def _find_first_coordinator(hass: HomeAssistant):
     return None
 
 
+def _convert_to_jpeg_sync(raw: bytes, fallback_ctype: str) -> tuple[bytes, str]:
+    """Transcode WebP/PNG preview into standard RGB JPEG for Telegram/VK send_photo."""
+    try:
+        from PIL import Image  # noqa: PLC0415
+
+        with Image.open(io.BytesIO(raw)) as img:
+            rgb = img.convert("RGB")
+            out = io.BytesIO()
+            rgb.save(out, format="JPEG", quality=90)
+            return out.getvalue(), "image/jpeg"
+    except Exception:  # noqa: BLE001
+        return raw, fallback_ctype
+
+
 class XrasMediaProxyView(HomeAssistantView):
     """Authenticated proxy for live IKI RAN solar corona & aurora oval previews.
 
@@ -49,10 +64,11 @@ class XrasMediaProxyView(HomeAssistantView):
 
     def __init__(self) -> None:
         """Initialize in-memory media cache."""
-        self._cache: dict[str, tuple[float, bytes, str]] = {}
+        self._cache: dict[tuple[str, bool], tuple[float, bytes, str]] = {}
 
     async def get(self, request: web.Request, kind: str) -> web.Response:
-        """Serve proxied XRAS preview image."""
+        """Serve proxied XRAS preview image (WebP for Lovelace, JPEG when `.jpg` requested)."""
+        want_jpeg = kind.lower().endswith((".jpg", ".jpeg"))
         clean_kind = kind.split(".")[0]
         if clean_kind not in _ALLOWED_MEDIA_KINDS:
             return web.Response(status=404, text="Unknown media kind")
@@ -68,7 +84,8 @@ class XrasMediaProxyView(HomeAssistantView):
             return web.Response(status=404, text="Media URL unavailable")
 
         now = time.monotonic()
-        cached = self._cache.get(target_url)
+        cache_key = (target_url, want_jpeg)
+        cached = self._cache.get(cache_key)
         if cached and (now - cached[0]) < _MEDIA_CACHE_TTL_SECONDS:
             return web.Response(
                 body=cached[1],
@@ -93,11 +110,16 @@ class XrasMediaProxyView(HomeAssistantView):
             _LOGGER.debug("Failed to proxy XRAS media %s: %s", clean_kind, err)
             return web.Response(status=502, text="Upstream fetch error")
 
+        if want_jpeg and ctype != "image/jpeg":
+            raw, ctype = await hass.async_add_executor_job(
+                _convert_to_jpeg_sync, raw, ctype
+            )
+
         # Keep cache bounded
-        if len(self._cache) >= 12:
+        if len(self._cache) >= 16:
             oldest_key = min(self._cache, key=lambda k: self._cache[k][0])
             self._cache.pop(oldest_key, None)
-        self._cache[target_url] = (now, raw, ctype)
+        self._cache[cache_key] = (now, raw, ctype)
 
         return web.Response(
             body=raw,
