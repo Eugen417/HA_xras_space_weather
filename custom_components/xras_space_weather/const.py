@@ -7,7 +7,7 @@ from homeassistant.const import Platform
 DOMAIN = "xras_space_weather"
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
 
-FRONTEND_CARD_VERSION = "4.1.2"
+FRONTEND_CARD_VERSION = "4.1.3"
 FRONTEND_STATIC_URL_BASE = "/api/xras_space_weather/static"
 FRONTEND_JS_URL = f"{FRONTEND_STATIC_URL_BASE}/space-weather-cards.js"
 LEGACY_STATIC_URL_BASE = "/api/xras_sw_static"
@@ -28,6 +28,13 @@ URL_OVATION_AURORA = "https://services.swpc.noaa.gov/json/ovation_aurora_latest.
 UPDATE_INTERVAL_MINUTES = 30
 MIN_UPDATE_INTERVAL_MINUTES = 15
 MAX_UPDATE_INTERVAL_MINUTES = 120
+
+# Recorder-safe history window limits (keep state_attributes well under 16 KB)
+AURORA_HISTORY_STEP = 3  # 3 × 5 min = 15-minute resolution
+AURORA_HISTORY_LIMIT = 96  # 96 × 15 min = 24 hours
+XRAY_HISTORY_LIMIT = 60  # 60 × 1 min = 1 hour
+SOLAR_WIND_HISTORY_LIMIT = 60  # 60 samples stored in coordinator
+SOLAR_WIND_ATTR_LIMIT = 45  # compact slice exposed in sensor state_attributes
 
 CONF_LOCATION_MODE = "location_mode"
 LOCATION_MODE_HA_HOME = "ha_home"

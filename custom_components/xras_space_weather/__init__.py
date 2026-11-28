@@ -101,7 +101,7 @@ async def _async_register_frontend(
         _LOGGER.warning("Could not register Space Weather frontend bundle: %s", err)
 
 
-def _async_cleanup_legacy_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
+def _async_cleanup_legacy_entities(hass: HomeAssistant, entry: XrasConfigEntry) -> None:
     """Remove retired v3 duplicate `_xray_current` entities so no unavailable ghosts remain."""
     ent_reg = er.async_get(hass)
     for ent in list(er.async_entries_for_config_entry(ent_reg, entry.entry_id)):

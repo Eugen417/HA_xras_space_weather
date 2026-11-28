@@ -55,20 +55,23 @@ _REFRESH_SCHEMA = vol.Schema(
 )
 
 
-def _resolve_runtime(hass: HomeAssistant, entry_id: str | None) -> XrasRuntimeData:
-    """Resolve target XrasRuntimeData or raise translated ServiceValidationError."""
+def _resolve_runtime(hass: HomeAssistant, entry_id: str | None) -> tuple[str, XrasRuntimeData]:
+    """Resolve target (entry_id, XrasRuntimeData) or raise ServiceValidationError."""
     runtimes: dict[str, XrasRuntimeData] = hass.data.get(DOMAIN, {}).get("runtimes", {})
     if entry_id:
         runtime = runtimes.get(entry_id)
         if runtime is not None:
-            return runtime
+            return entry_id, runtime
         raise ServiceValidationError(
             translation_domain=DOMAIN,
             translation_key="entry_not_found",
             translation_placeholders={"entry_id": entry_id},
         )
     if runtimes:
-        return next(iter(runtimes.values()))
+        for eid, rt in runtimes.items():
+            if rt.coordinator.data:
+                return eid, rt
+        return next(iter(runtimes.items()))
     raise ServiceValidationError(
         translation_domain=DOMAIN,
         translation_key="entry_not_found",
@@ -112,7 +115,11 @@ def _build_loopback_base_url(hass: HomeAssistant) -> str:
             return ""
 
 
-def _build_signed_media_urls(hass: HomeAssistant, data: dict[str, Any]) -> dict[str, str]:
+def _build_signed_media_urls(
+    hass: HomeAssistant,
+    data: dict[str, Any],
+    entry_id: str | None = None,
+) -> dict[str, str]:
     """Generate short-lived (10 min) signed JPEG URLs for Telegram / VK Notify attachments."""
     media_urls: dict[str, str] = data.get("media_urls") or {}
     if not media_urls:
@@ -122,10 +129,11 @@ def _build_signed_media_urls(hass: HomeAssistant, data: dict[str, Any]) -> dict[
         return {}
 
     signed: dict[str, str] = {}
+    q = f"?entry_id={entry_id}" if entry_id else ""
     for kind in ("sun_corona", "sun_hmi", "aurora_map", "enlil"):
         if not media_urls.get(kind):
             continue
-        path = f"{MEDIA_PROXY_URL_BASE}/{kind}.jpg"
+        path = f"{MEDIA_PROXY_URL_BASE}/{kind}.jpg{q}"
         try:
             signed_path = async_sign_path(hass, path, timedelta(minutes=10))
             signed[f"{kind}_url"] = f"{base.rstrip('/')}{signed_path}"
@@ -140,7 +148,7 @@ async def async_register_services(hass: HomeAssistant) -> None:
         return
 
     async def _handle_get_briefing(call: ServiceCall) -> ServiceResponse:
-        runtime = _resolve_runtime(hass, call.data.get("entry_id"))
+        resolved_eid, runtime = _resolve_runtime(hass, call.data.get("entry_id"))
         lang_opt = call.data.get("language", "auto")
         is_ru = (
             hass.config.language.startswith("ru")
@@ -156,11 +164,13 @@ async def async_register_services(hass: HomeAssistant) -> None:
             include_wind=bool(call.data.get("include_wind", True)),
         )
         if call.data.get("include_signed_media", True):
-            briefing.update(_build_signed_media_urls(hass, runtime.coordinator.data or {}))
+            briefing.update(
+                _build_signed_media_urls(hass, runtime.coordinator.data or {}, resolved_eid)
+            )
         return briefing
 
     async def _handle_announce_yandex(call: ServiceCall) -> None:
-        runtime = _resolve_runtime(hass, call.data.get("entry_id"))
+        _, runtime = _resolve_runtime(hass, call.data.get("entry_id"))
         is_ru = hass.config.language.startswith("ru")
         city_name = call.data.get("city_override") or runtime.location.display_name(is_ru)
         briefing = build_space_weather_briefing(
@@ -205,7 +215,7 @@ async def async_register_services(hass: HomeAssistant) -> None:
         entry_id = call.data.get("entry_id")
         runtimes: dict[str, XrasRuntimeData] = hass.data.get(DOMAIN, {}).get("runtimes", {})
         if entry_id:
-            runtime = _resolve_runtime(hass, entry_id)
+            _, runtime = _resolve_runtime(hass, entry_id)
             await runtime.coordinator.async_request_refresh()
             return
         for runtime in runtimes.values():

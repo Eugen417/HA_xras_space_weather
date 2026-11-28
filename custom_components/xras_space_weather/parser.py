@@ -444,6 +444,165 @@ def _strip_tags(fragment: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+_VOID_HTML_TAGS = frozenset(
+    {
+        "area", "base", "br", "col", "embed", "hr", "img",
+        "input", "link", "meta", "param", "source", "track", "wbr",
+    }
+)
+_CSS_KP_RE = re.compile(r"--kp\s*:\s*([0-9.]+)")
+_CSS_PROB_RE = re.compile(r"--prob\s*:\s*(\d+)")
+_MEDIA_REL_PATTERNS: dict[str, re.Pattern[str]] = {
+    "sun_corona": re.compile(r"(/database/preview/sun_images/[^\"'\s)]+_aia171\.webp)"),
+    "sun_hmi": re.compile(r"(/database/preview/sun_images/[^\"'\s)]+_hmiigr\.webp)"),
+    "aurora_map": re.compile(r"(/database/preview/aurora/[^\"'\s)]+_aurora\.webp)"),
+    "enlil": re.compile(r"(/preview/database/wsa_enlil/[^\"'\s)]+_enlil\.webp)"),
+}
+
+
+def _norm_ws(text: str) -> str:
+    """Normalize HTML whitespace including NBSP."""
+    return re.sub(r"\s+", " ", unescape(text).replace("\xa0", " ")).strip()
+
+
+class _XrasMainPageParser(HTMLParser):
+    """Resilient single-pass HTMLParser for the XRAS main page."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._stack: list[tuple[str, str, list[str] | None]] = []
+        self.flare_index: str | None = None
+        self.flare_title: str | None = None
+        self.meta_lines: list[str] = []
+        self.flares: list[dict[str, str]] = []
+        self._cur_flare: dict[str, str] | None = None
+        self.live_kp: float | None = None
+        self.storm_probs: list[list[int]] = []
+        self._cur_day_probs: dict[str, int] | None = None
+        self.media_urls: dict[str, str] = {}
+
+    def _in_role(self, role: str) -> bool:
+        return any(r == role for _, r, _ in self._stack)
+
+    def _scan_media_value(self, val: str) -> None:
+        if not val or ".webp" not in val:
+            return
+        for m_key, pat in _MEDIA_REL_PATTERNS.items():
+            if m_key not in self.media_urls:
+                mm = pat.search(val)
+                if mm:
+                    self.media_urls[m_key] = f"{URL_XRAS_HOST}{mm.group(1)}"
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag_l = tag.lower()
+        attr_map = {k.lower(): (v or "") for k, v in attrs}
+        classes = set(attr_map.get("class", "").split())
+        style = attr_map.get("style", "")
+
+        for attr_key in ("src", "data-src", "srcset", "href", "style"):
+            if attr_key in attr_map:
+                self._scan_media_value(attr_map[attr_key])
+
+        if "home-tile__status--kp" in classes and self.live_kp is None:
+            kp_m = _CSS_KP_RE.search(style)
+            if kp_m:
+                self.live_kp = is_valid_number(kp_m.group(1))
+
+        if self._cur_day_probs is not None and style:
+            prob_m = _CSS_PROB_RE.search(style)
+            if prob_m:
+                pval = int(prob_m.group(1))
+                if any(c.endswith("forecast-bar--calm") for c in classes):
+                    self._cur_day_probs["calm"] = pval
+                elif any(c.endswith("forecast-bar--disturb") for c in classes):
+                    self._cur_day_probs["disturb"] = pval
+                elif any(c.endswith("forecast-bar--storm") for c in classes):
+                    self._cur_day_probs["storm"] = pval
+
+        if tag_l in _VOID_HTML_TAGS:
+            return
+
+        role = ""
+        buf: list[str] | None = None
+        in_flare_tile = self._in_role("flare_tile")
+
+        if "home-tile--flare" in classes:
+            role = "flare_tile"
+        elif "home-ticker__forecast-day" in classes:
+            role = "forecast_day"
+            self._cur_day_probs = {}
+        elif in_flare_tile:
+            if "home-tile__flare-row" in classes:
+                role = "flare_row"
+                self._cur_flare = {"cls": "", "time": "", "reg": ""}
+            elif self._cur_flare is not None and "home-tile__flare-class" in classes:
+                role, buf = "flare_cls", []
+            elif self._cur_flare is not None and "home-tile__flare-time" in classes:
+                role, buf = "flare_time", []
+            elif self._cur_flare is not None and "home-tile__flare-area" in classes:
+                role, buf = "flare_reg", []
+            elif "home-tile__badge" in classes and self.flare_index is None:
+                role, buf = "flare_badge", []
+            elif "home-tile__title" in classes and self.flare_title is None:
+                role, buf = "flare_title", []
+            elif "home-tile__meta-line" in classes:
+                role, buf = "flare_meta", []
+
+        self._stack.append((tag_l, role, buf))
+
+    def handle_data(self, data: str) -> None:
+        if not data:
+            return
+        for _, _, buf in reversed(self._stack):
+            if buf is not None:
+                buf.append(data)
+                break
+
+    def _finalize_node(self, role: str, buf: list[str] | None) -> None:
+        text = _norm_ws("".join(buf)) if buf is not None else ""
+        if role == "flare_badge" and text:
+            self.flare_index = text
+        elif role == "flare_title" and text:
+            self.flare_title = text
+        elif role == "flare_meta" and text:
+            self.meta_lines.append(text)
+        elif role == "flare_cls" and self._cur_flare is not None:
+            self._cur_flare["cls"] = text
+        elif role == "flare_time" and self._cur_flare is not None:
+            self._cur_flare["time"] = text
+        elif role == "flare_reg" and self._cur_flare is not None:
+            self._cur_flare["reg"] = text.replace("—", "-")
+        elif role == "flare_row":
+            if self._cur_flare and self._cur_flare.get("cls"):
+                self.flares.append(self._cur_flare)
+            self._cur_flare = None
+        elif role == "forecast_day":
+            if (
+                self._cur_day_probs is not None
+                and {"calm", "disturb", "storm"} <= self._cur_day_probs.keys()
+            ):
+                self.storm_probs.append(
+                    [
+                        self._cur_day_probs["calm"],
+                        self._cur_day_probs["disturb"],
+                        self._cur_day_probs["storm"],
+                    ]
+                )
+            self._cur_day_probs = None
+
+    def handle_endtag(self, tag: str) -> None:
+        tag_l = tag.lower()
+        if tag_l in _VOID_HTML_TAGS or not self._stack:
+            return
+        for idx in range(len(self._stack) - 1, -1, -1):
+            if self._stack[idx][0] == tag_l:
+                while len(self._stack) > idx:
+                    _, role, buf = self._stack.pop()
+                    if role:
+                        self._finalize_node(role, buf)
+                return
+
+
 def parse_xras_main_html(html_text: str, is_ru: bool) -> dict[str, Any]:
     """Parse XRAS home page for flare status, recent flares, live Kp, probs, and imagery."""
     default_status = (
@@ -472,107 +631,49 @@ def parse_xras_main_html(html_text: str, is_ru: bool) -> dict[str, Any]:
     if not html_text:
         return result
 
-    flare_block_m = re.search(
-        r"<article[^>]*home-tile--flare[^>]*>(.*?)</article>",
-        html_text,
-        re.DOTALL,
-    )
-    if flare_block_m:
-        fblock = flare_block_m.group(1)
-        badge_m = re.search(
-            r'class="[^"]*home-tile__badge[^"]*"[^>]*>(.*?)</span>',
-            fblock,
-            re.DOTALL,
-        )
-        if badge_m:
-            val = _strip_tags(badge_m.group(1))
-            if val:
-                result["flare_index"] = val
+    dom = _XrasMainPageParser()
+    dom.feed(html_text)
+    dom.close()
+    while dom._stack:
+        _, role, buf = dom._stack.pop()
+        if role:
+            dom._finalize_node(role, buf)
 
-        title_m = re.search(
-            r'class="[^"]*home-tile__title[^"]*"[^>]*>(.*?)</span>',
-            fblock,
-            re.DOTALL,
-        )
-        if title_m:
-            tval = _strip_tags(title_m.group(1))
-            if tval:
-                result["solar_flare_current_status"] = tval
-
-        meta_lines = re.findall(
-            r'class="[^"]*home-tile__meta-line[^"]*"[^>]*>(.*?)</span>',
-            fblock,
-            re.DOTALL,
-        )
-        if meta_lines:
-            joined = " ".join(_strip_tags(m) for m in meta_lines if _strip_tags(m))
-            if joined:
-                result["flare_summary"] = joined
-
-        flares_parsed: list[dict[str, str]] = []
-        for row_html in re.findall(
-            r'<div[^>]*class="[^"]*home-tile__flare-row[^"]*"[^>]*>(.*?)</div>',
-            fblock,
-            re.DOTALL,
-        ):
-            cm = re.search(r"home-tile__flare-class[^>]*>(.*?)</span>", row_html, re.DOTALL)
-            tm = re.search(r"home-tile__flare-time[^>]*>(.*?)</span>", row_html, re.DOTALL)
-            am = re.search(r"home-tile__flare-area[^>]*>(.*?)</span>", row_html, re.DOTALL)
-            if cm and tm and am:
-                cls_v = _strip_tags(cm.group(1))
-                time_v = _strip_tags(tm.group(1))
-                reg_v = _strip_tags(am.group(1)).replace("—", "-")
-                if cls_v:
-                    flares_parsed.append({"cls": cls_v, "time": time_v, "reg": reg_v})
-        result["flares_list"] = flares_parsed
-        if flares_parsed:
-            lf = flares_parsed[0]
-            reg_part = (
-                f", активная область {lf['reg']}"
-                if (is_ru and lf["reg"] and lf["reg"] != "-")
-                else (
-                    f", region {lf['reg']}"
-                    if (not is_ru and lf["reg"] and lf["reg"] != "-")
-                    else ""
-                )
+    if dom.flare_index:
+        result["flare_index"] = dom.flare_index
+    if dom.flare_title:
+        result["solar_flare_current_status"] = dom.flare_title
+    if dom.meta_lines:
+        result["flare_summary"] = " ".join(dom.meta_lines)
+    if dom.flares:
+        result["flares_list"] = dom.flares
+        lf = dom.flares[0]
+        reg_part = (
+            f", активная область {lf['reg']}"
+            if (is_ru and lf["reg"] and lf["reg"] != "-")
+            else (
+                f", region {lf['reg']}"
+                if (not is_ru and lf["reg"] and lf["reg"] != "-")
+                else ""
             )
-            result["solar_flare_last_info"] = (
-                f"Последняя вспышка класса {lf['cls']} ({lf['time']}{reg_part})"
-                if is_ru
-                else f"Last flare class {lf['cls']} ({lf['time']}{reg_part})"
-            )
+        )
+        result["solar_flare_last_info"] = (
+            f"Последняя вспышка класса {lf['cls']} ({lf['time']}{reg_part})"
+            if is_ru
+            else f"Last flare class {lf['cls']} ({lf['time']}{reg_part})"
+        )
 
-    kp_live_m = re.search(
-        r'home-tile__status--kp[^>]*style="[^"]*--kp:\s*([0-9.]+)',
-        html_text,
-    )
-    if kp_live_m:
-        result["live_main_kp"] = is_valid_number(kp_live_m.group(1))
+    if dom.live_kp is not None:
+        result["live_main_kp"] = dom.live_kp
+    if dom.storm_probs:
+        result["main_storm_probs"] = dom.storm_probs
 
-    probs_found: list[list[int]] = []
-    for day_html in re.findall(
-        r'<div[^>]*class="[^"]*home-ticker__forecast-day[^"]*"[^>]*>(.*?)</div>\s*</div>',
-        html_text,
-        re.DOTALL,
-    ):
-        c_m = re.search(r"forecast-bar--calm[^>]*style=\"[^\"]*--prob:\s*(\d+)", day_html)
-        d_m = re.search(r"forecast-bar--disturb[^>]*style=\"[^\"]*--prob:\s*(\d+)", day_html)
-        s_m = re.search(r"forecast-bar--storm[^>]*style=\"[^\"]*--prob:\s*(\d+)", day_html)
-        if c_m and d_m and s_m:
-            probs_found.append([int(c_m.group(1)), int(d_m.group(1)), int(s_m.group(1))])
-    result["main_storm_probs"] = probs_found
-
-    media_patterns = {
-        "sun_corona": r'(/database/preview/sun_images/[^"\']+_aia171\.webp)',
-        "sun_hmi": r'(/database/preview/sun_images/[^"\']+_hmiigr\.webp)',
-        "aurora_map": r'(/database/preview/aurora/[^"\']+_aurora\.webp)',
-        "enlil": r'(/preview/database/wsa_enlil/[^"\']+_enlil\.webp)',
-    }
-    media_urls: dict[str, str] = {}
-    for m_key, pat in media_patterns.items():
-        mm = re.search(pat, html_text)
-        if mm:
-            media_urls[m_key] = f"{URL_XRAS_HOST}{mm.group(1)}"
+    media_urls = dict(dom.media_urls)
+    for m_key, pat in _MEDIA_REL_PATTERNS.items():
+        if m_key not in media_urls:
+            mm = pat.search(html_text)
+            if mm:
+                media_urls[m_key] = f"{URL_XRAS_HOST}{mm.group(1)}"
     result["media_urls"] = media_urls
     return result
 

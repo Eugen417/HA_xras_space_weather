@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import json
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -18,7 +17,7 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, MEDIA_PROXY_URL_BASE, STORM_LEVEL_OPTIONS
+from .const import DOMAIN, MEDIA_PROXY_URL_BASE, SOLAR_WIND_ATTR_LIMIT, STORM_LEVEL_OPTIONS
 from .coordinator import XrasDataUpdateCoordinator
 from .models import XrasConfigEntry, XrasLocationConfig
 from .parser import (
@@ -272,6 +271,7 @@ class XrasSensor(CoordinatorEntity[XrasDataUpdateCoordinator], SensorEntity):
             )
             return attrs
 
+        eid_q = f"?entry_id={self._entry.entry_id}"
         if key == "kp_current":
             attrs.update({
                 "kp_notation": format_kp_notation(data.get("kp_current")),
@@ -282,8 +282,6 @@ class XrasSensor(CoordinatorEntity[XrasDataUpdateCoordinator], SensorEntity):
                 "kp_max_24h": data.get("kp_max_24h"),
                 "prob_today_list": p_today,
                 "prob_tomorrow_list": p_tmrw,
-                "storm_prob_today": json.dumps(p_today),
-                "storm_prob_tomorrow": json.dumps(p_tmrw),
                 "history_3d": data.get("kp_3d_array", []),
                 "forecast_3d_array": data.get("forecast_3d_array", []),
                 "history_month_current": data.get("kp_month_array", []),
@@ -293,10 +291,6 @@ class XrasSensor(CoordinatorEntity[XrasDataUpdateCoordinator], SensorEntity):
             attrs.update({
                 "prob_today_list": p_today,
                 "prob_tomorrow_list": p_tmrw,
-                "prob_today": json.dumps(p_today),
-                "prob_tomorrow": json.dumps(p_tmrw),
-                "storm_prob_today": json.dumps(p_today),
-                "storm_prob_tomorrow": json.dumps(p_tmrw),
                 "kp_today": data.get("kp_forecast_today"),
                 "kp_tomorrow": data.get("kp_forecast_tomorrow"),
                 "kp_max_24h": data.get("kp_max_24h"),
@@ -311,7 +305,9 @@ class XrasSensor(CoordinatorEntity[XrasDataUpdateCoordinator], SensorEntity):
                 "dark_sky": data.get("dark_sky", False),
                 "history": data.get("aurora_history", []),
                 "aurora_map_proxy": (
-                    f"{MEDIA_PROXY_URL_BASE}/aurora_map.webp" if media.get("aurora_map") else ""
+                    f"{MEDIA_PROXY_URL_BASE}/aurora_map.webp{eid_q}"
+                    if media.get("aurora_map")
+                    else ""
                 ),
             })
         elif key == "aurora_index_latest":
@@ -330,13 +326,16 @@ class XrasSensor(CoordinatorEntity[XrasDataUpdateCoordinator], SensorEntity):
                 "flare_index": data.get("flare_index", "—"),
                 "flare_summary": data.get("flare_summary", ""),
                 "flares_items": flares,
-                "flares_list": json.dumps(flares, ensure_ascii=False),
                 "history": data.get("xray_history", []),
                 "sun_corona_proxy": (
-                    f"{MEDIA_PROXY_URL_BASE}/sun_corona.webp" if media.get("sun_corona") else ""
+                    f"{MEDIA_PROXY_URL_BASE}/sun_corona.webp{eid_q}"
+                    if media.get("sun_corona")
+                    else ""
                 ),
                 "sun_hmi_proxy": (
-                    f"{MEDIA_PROXY_URL_BASE}/sun_hmi.webp" if media.get("sun_hmi") else ""
+                    f"{MEDIA_PROXY_URL_BASE}/sun_hmi.webp{eid_q}"
+                    if media.get("sun_hmi")
+                    else ""
                 ),
             })
         elif key in ("f10_forecast_today", "sunspots_count"):
@@ -346,14 +345,11 @@ class XrasSensor(CoordinatorEntity[XrasDataUpdateCoordinator], SensorEntity):
                 "sunspots_total_groups": data.get("sunspots_total_groups", 0),
                 "sunspots_total_area": data.get("sunspots_total_area", 0),
                 "sunspots_items": spots,
-                "sunspots_list": json.dumps(spots, ensure_ascii=False),
             })
-        elif key in ("swv_current", "sw_bz"):
-            hist_v = (data.get("swv_history") or [])[:45]
-            hist_n = (data.get("swn_history") or [])[:45]
-            hist_t = (data.get("swt_history") or [])[:45]
-            hist_bt = (data.get("swbt_history") or [])[:45]
-            hist_bz = (data.get("swbz_history") or [])[:45]
+        elif key == "swv_current":
+            hist_v = (data.get("swv_history") or [])[:SOLAR_WIND_ATTR_LIMIT]
+            hist_n = (data.get("swn_history") or [])[:SOLAR_WIND_ATTR_LIMIT]
+            hist_bt = (data.get("swbt_history") or [])[:SOLAR_WIND_ATTR_LIMIT]
             attrs.update({
                 "swv_current": data.get("swv_current"),
                 "sw_density": data.get("sw_density"),
@@ -362,16 +358,25 @@ class XrasSensor(CoordinatorEntity[XrasDataUpdateCoordinator], SensorEntity):
                 "sw_bt": data.get("sw_bt"),
                 "sw_bz": data.get("sw_bz"),
                 "history": hist_v,
-                "sw_history_v": hist_v,
-                "sw_history_n": hist_n,
-                "sw_history_t": hist_t,
-                "sw_history_bt": hist_bt,
-                "sw_history_bz": hist_bz,
                 "history_density": hist_n,
-                "history_temp": hist_t,
                 "history_bt": hist_bt,
-                "history_bz": hist_bz,
-                "enlil_proxy": f"{MEDIA_PROXY_URL_BASE}/enlil.webp" if media.get("enlil") else "",
+                "enlil_proxy": (
+                    f"{MEDIA_PROXY_URL_BASE}/enlil.webp{eid_q}"
+                    if media.get("enlil")
+                    else ""
+                ),
+            })
+        elif key == "sw_bz":
+            hist_bz = (data.get("swbz_history") or [])[:SOLAR_WIND_ATTR_LIMIT]
+            hist_bt = (data.get("swbt_history") or [])[:SOLAR_WIND_ATTR_LIMIT]
+            attrs.update({
+                "sw_bt": data.get("sw_bt"),
+                "sw_bz": data.get("sw_bz"),
+                "swv_current": data.get("swv_current"),
+                "sw_density": data.get("sw_density"),
+                "sw_temp_formatted": format_solar_wind_temp(data.get("sw_temp")),
+                "history": hist_bz,
+                "history_bt": hist_bt,
             })
         elif key == "forecast27_max_kp":
             attrs["forecast_array"] = data.get("forecast27_array", [])

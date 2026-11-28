@@ -247,6 +247,55 @@ class TestSpaceWeatherParserAndMath(unittest.TestCase):
         self.assertIn("Териберка", brief["tts_text"])
         self.assertEqual(brief["storm_level"], "g1")
 
+    def test_dom_main_html_parser_nested_and_reordered_attributes(self) -> None:
+        tricky_html = """
+        <section>
+          <article id="f1" class="card home-tile home-tile--flare extra">
+            <div class="home-tile__header">
+              <div class="wrapper"><span class="tag home-tile__badge"><b>6.9</b></span></div>
+              <h3 class="home-tile__title">Высокая <span>активность</span></h3>
+            </div>
+            <div class="home-tile__body">
+              <p class="home-tile__meta-line">14 вспышек</p>
+              <p class="home-tile__meta-line">M — 2 | X — 1</p>
+              <div class="home-tile__flare-row nested-box">
+                <div><span class="home-tile__flare-class">X1.2</span></div>
+                <span class="home-tile__flare-time">28 ноя 11:05</span>
+                <span class="home-tile__flare-area">4584</span>
+              </div>
+              <div class="home-tile__flare-row">
+                <span class="home-tile__flare-class">M2.5</span>
+                <span class="home-tile__flare-time">28 ноя 07:15</span>
+                <span class="home-tile__flare-area">—</span>
+              </div>
+            </div>
+          </article>
+          <div style="color:#fff; --kp: 6.67;" class="badge home-tile__status--kp"></div>
+          <div class="home-ticker__forecast-day">
+            <div class="inner">
+              <i style="--prob: 15" class="bar forecast-bar--calm"></i>
+              <i style="--prob: 25" class="bar forecast-bar--disturb"></i>
+              <i style="--prob: 60" class="bar forecast-bar--storm"></i>
+            </div>
+          </div>
+          <picture>
+            <source srcset="/database/preview/sun_images/2026/hmiigr/202611/20261128_hmiigr.webp 1x">
+            <img data-src="/preview/database/wsa_enlil/20261128_enlil.webp">
+          </picture>
+        </section>
+        """
+        res = parser_mod.parse_xras_main_html(tricky_html, is_ru=True)
+        self.assertEqual(res["flare_index"], "6.9")
+        self.assertEqual(res["solar_flare_current_status"], "Высокая активность")
+        self.assertEqual(res["flare_summary"], "14 вспышек M — 2 | X — 1")
+        self.assertEqual(len(res["flares_list"]), 2)
+        self.assertEqual(res["flares_list"][0], {"cls": "X1.2", "time": "28 ноя 11:05", "reg": "4584"})
+        self.assertEqual(res["flares_list"][1]["reg"], "-")
+        self.assertEqual(res["live_main_kp"], 6.67)
+        self.assertEqual(res["main_storm_probs"], [[15, 25, 60]])
+        self.assertIn("sun_hmi", res["media_urls"])
+        self.assertIn("enlil", res["media_urls"])
+
 class TestManifestsTranslationsAndHygiene(unittest.TestCase):
     """Validate HA 2026.11+ / HACS Default manifests, i18n parity, brand icons, and security."""
 
@@ -257,10 +306,193 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
         self.assertEqual(keys[2:], sorted(keys[2:]), "manifest.json keys after domain/name must be alphabetical")
         self.assertEqual(manifest["domain"], "xras_space_weather")
         self.assertEqual(manifest["requirements"], [])
-        self.assertEqual(manifest["version"], "4.1.2")
+        self.assertEqual(manifest["version"], "4.1.3")
         self.assertEqual(manifest["version"], const_mod.FRONTEND_CARD_VERSION)
         self.assertIn(f"V{manifest['version']}", (ROOT_DIR / "badges" / "release.svg").read_text(encoding="utf-8"))
         self.assertTrue(1 <= len(manifest.get("categories", [])) <= 3)
+
+        models_src = (COMP_DIR / "models.py").read_text(encoding="utf-8")
+        self.assertIn("ConfigEntry[XrasRuntimeData]", models_src)
+
+    def test_all_sensors_recorder_16kb_budget_and_coordinator_resolution(self) -> None:
+        ha_ce = types.ModuleType("homeassistant.config_entries")
+
+        class _ConfigEntry:
+            def __class_getitem__(cls, item: object) -> type:
+                return cls
+
+        ha_ce.ConfigEntry = _ConfigEntry  # type: ignore[attr-defined]
+        sys.modules.setdefault("homeassistant.config_entries", ha_ce)
+
+        ha_core = types.ModuleType("homeassistant.core")
+        ha_core.HomeAssistant = object  # type: ignore[attr-defined]
+        sys.modules.setdefault("homeassistant.core", ha_core)
+
+        ha_sens = types.ModuleType("homeassistant.components.sensor")
+        ha_sens.SensorDeviceClass = types.SimpleNamespace(ENUM="enum")  # type: ignore[attr-defined]
+        ha_sens.SensorStateClass = types.SimpleNamespace(MEASUREMENT="measurement")  # type: ignore[attr-defined]
+        ha_sens.SensorEntity = object  # type: ignore[attr-defined]
+
+        from dataclasses import dataclass as _dc
+
+        @_dc(frozen=True, kw_only=True)
+        class _SensorEntityDescription:
+            key: str
+            translation_key: str | None = None
+            native_unit_of_measurement: str | None = None
+            device_class: str | None = None
+            state_class: str | None = None
+            options: list[str] | None = None
+            suggested_display_precision: int | None = None
+            entity_registry_enabled_default: bool = True
+            entity_category: str | None = None
+
+        ha_sens.SensorEntityDescription = _SensorEntityDescription  # type: ignore[attr-defined]
+        sys.modules.setdefault("homeassistant.components", types.ModuleType("homeassistant.components"))
+        sys.modules["homeassistant.components.sensor"] = ha_sens
+
+        ha_const = sys.modules["homeassistant.const"]
+        ha_const.PERCENTAGE = "%"  # type: ignore[attr-defined]
+        ha_const.EntityCategory = types.SimpleNamespace(DIAGNOSTIC="diagnostic")  # type: ignore[attr-defined]
+
+        ha_dr = types.ModuleType("homeassistant.helpers.device_registry")
+        ha_dr.DeviceEntryType = types.SimpleNamespace(SERVICE="service")  # type: ignore[attr-defined]
+        ha_dr.DeviceInfo = lambda **kw: kw  # type: ignore[attr-defined]
+        ha_ep = types.ModuleType("homeassistant.helpers.entity_platform")
+        ha_ep.AddEntitiesCallback = object  # type: ignore[attr-defined]
+        ha_uc = types.ModuleType("homeassistant.helpers.update_coordinator")
+
+        class _CoordEntity:
+            def __class_getitem__(cls, item: object) -> type:
+                return cls
+
+            def __init__(self, coordinator: object) -> None:
+                self.coordinator = coordinator
+
+        ha_uc.CoordinatorEntity = _CoordEntity  # type: ignore[attr-defined]
+        ha_uc.DataUpdateCoordinator = _CoordEntity  # type: ignore[attr-defined]
+        ha_uc.UpdateFailed = Exception  # type: ignore[attr-defined]
+        ha_aio = types.ModuleType("homeassistant.helpers.aiohttp_client")
+        ha_aio.async_get_clientsession = lambda hass: None  # type: ignore[attr-defined]
+        ha_dt = types.ModuleType("homeassistant.util.dt")
+        ha_dt.now = lambda: datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc)  # type: ignore[attr-defined]
+        ha_util = types.ModuleType("homeassistant.util")
+        ha_util.dt = ha_dt  # type: ignore[attr-defined]
+        ha_http = types.ModuleType("homeassistant.components.http")
+        ha_http.HomeAssistantView = object  # type: ignore[attr-defined]
+        aiohttp_mod = types.ModuleType("aiohttp")
+        aiohttp_mod.web = types.SimpleNamespace(Request=object, Response=object)  # type: ignore[attr-defined]
+        sys.modules.setdefault("aiohttp", aiohttp_mod)
+        sys.modules.setdefault("homeassistant.helpers", types.ModuleType("homeassistant.helpers"))
+        sys.modules["homeassistant.helpers.device_registry"] = ha_dr
+        sys.modules["homeassistant.helpers.entity_platform"] = ha_ep
+        sys.modules["homeassistant.helpers.update_coordinator"] = ha_uc
+        sys.modules["homeassistant.helpers.aiohttp_client"] = ha_aio
+        sys.modules["homeassistant.util"] = ha_util
+        sys.modules["homeassistant.util.dt"] = ha_dt
+        sys.modules["homeassistant.components.http"] = ha_http
+        def _load_pkg_mod(short: str) -> types.ModuleType:
+            full = f"custom_components.xras_space_weather.{short}"
+            if full in sys.modules:
+                return sys.modules[full]
+            spec = importlib.util.spec_from_file_location(full, COMP_DIR / f"{short}.py")
+            assert spec and spec.loader
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules[full] = mod
+            spec.loader.exec_module(mod)
+            return mod
+
+        models_m = _load_pkg_mod("models")
+        _load_pkg_mod("coordinator")
+        sensor_m = _load_pkg_mod("sensor")
+        views_m = _load_pkg_mod("views")
+
+        max_data = {
+            "updated_at_iso": "2026-11-28T12:00:00+03:00",
+            "kp_current": 6.33,
+            "storm_level": "g2",
+            "kp_status_text": "Умеренная магнитная буря (G2)",
+            "kp_forecast_today": 6.67,
+            "kp_forecast_tomorrow": 5.0,
+            "kp_max_24h": 6.67,
+            "xras_storm_prob_today": [10, 25, 65],
+            "xras_storm_prob_tomorrow": [30, 30, 40],
+            "kp_3d_array": [{"time": f"2026-11-{26 + d}", "h00": 4.0, "h03": 5.0, "h06": 6.33} for d in range(3)],
+            "forecast_3d_array": [{"time": f"2026-11-{28 + d}", "max_kp": 6.0, "h00": 5.0, "h12": 6.0} for d in range(3)],
+            "kp_month_array": [{"time": f"2026-11-{d:02d}", "max_kp": 4.33} for d in range(1, 31)],
+            "forecast27_array": [{"time": f"2026-12-{d:02d}", "max_kp": 5.0} for d in range(1, 28)],
+            "aurora_probability_local": 38.0,
+            "aurora_probability_exact": 38.4,
+            "aurora_index_latest": 7.4,
+            "aurora_index_north": 7.4,
+            "aurora_index_south": 5.2,
+            "aurora_time": "2026-11-28 12:00",
+            "aurora_history": [{"time": f"2026-11-28 {i // 4:02d}:{(i % 4) * 15:02d}", "n_ai": "7.4", "s_ai": "5.2"} for i in range(96)],
+            "solar_xray_latest": 2.4e-5,
+            "solar_xray_class": "M2.4",
+            "solar_xray_level": "high",
+            "flare_index": "6.8",
+            "flare_summary": "12 вспышек | M — 2",
+            "flares_list": [{"cls": "M2.4", "time": "28 ноя 11:40", "reg": "4584"} for _ in range(12)],
+            "xray_history": [{"time": f"2026-11-28 11:{m:02d}:00", "long": "2.4e-5", "short": "1.1e-6"} for m in range(60)],
+            "f10_forecast_today": 175.0,
+            "sunspots_total_groups": 8,
+            "sunspots_total_area": 640,
+            "sunspots_list": [{"num": f"458{i}", "lat": "N14", "lon": "E22", "spots": 12, "area": 180, "cls": "BG"} for i in range(8)],
+            "swv_current": 580.0,
+            "sw_density": 14.2,
+            "sw_temp": 185000.0,
+            "sw_bt": 16.5,
+            "sw_bz": -11.4,
+            "swv_history": [{"time": f"2026-11-28 11:{m:02d}:00", "v": "580.4"} for m in range(60)],
+            "swn_history": [{"time": f"2026-11-28 11:{m:02d}:00", "n": "14.2"} for m in range(60)],
+            "swt_history": [{"time": f"2026-11-28 11:{m:02d}:00", "t": "185000"} for m in range(60)],
+            "swbt_history": [{"time": f"2026-11-28 11:{m:02d}:00", "bt": "16.5"} for m in range(60)],
+            "swbz_history": [{"time": f"2026-11-28 11:{m:02d}:00", "bz": "-11.4"} for m in range(60)],
+            "media_urls": {
+                "sun_corona": "https://xras.ru/a.webp",
+                "sun_hmi": "https://xras.ru/b.webp",
+                "aurora_map": "https://xras.ru/c.webp",
+                "enlil": "https://xras.ru/d.webp",
+            },
+        }
+
+        loc = models_m.XrasLocationConfig(
+            mode="custom",
+            slug="murmansk",
+            city_alias="murmansk",
+            xras_id="TIKR",
+            display_name_ru="Мурманск",
+            display_name_en="Murmansk",
+            latitude=68.97,
+            longitude=33.08,
+            time_zone="Europe/Moscow",
+        )
+        fake_hass = types.SimpleNamespace(config=types.SimpleNamespace(language="ru"), data={})
+        fake_coord = types.SimpleNamespace(hass=fake_hass, data=max_data, ovation_grid={(0, 69): 42.0})
+        fake_entry = types.SimpleNamespace(entry_id="entry_murmansk")
+
+        for desc in sensor_m.SENSOR_DESCRIPTIONS:
+            ent = sensor_m.XrasSensor(fake_coord, fake_entry, loc, desc)
+            serialized = json.dumps(ent.extra_state_attributes, ensure_ascii=False).encode("utf-8")
+            self.assertLess(
+                len(serialized),
+                14000,
+                f"Sensor {desc.key} attributes ({len(serialized)} bytes) approach HA 16 KB Recorder limit",
+            )
+
+        empty_coord = types.SimpleNamespace(data=None, ovation_grid={})
+        fake_hass.data = {
+            "xras_space_weather": {
+                "runtimes": {
+                    "entry_empty": types.SimpleNamespace(coordinator=empty_coord),
+                    "entry_murmansk": types.SimpleNamespace(coordinator=fake_coord),
+                }
+            }
+        }
+        self.assertIs(views_m._resolve_coordinator(fake_hass), fake_coord)
+        self.assertIs(views_m._resolve_coordinator(fake_hass, "entry_murmansk"), fake_coord)
+        self.assertIs(views_m._resolve_coordinator(fake_hass, require_ovation=True), fake_coord)
 
     def test_sensor_and_binary_sensor_platform_import_and_key_coverage(self) -> None:
         # Ensure sensor.py and binary_sensor.py never reference missing HA UnitOfSpeed attributes

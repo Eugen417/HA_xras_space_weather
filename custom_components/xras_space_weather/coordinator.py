@@ -8,21 +8,24 @@ import logging
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    AURORA_HISTORY_LIMIT,
+    AURORA_HISTORY_STEP,
     CONF_UPDATE_INTERVAL,
     DOMAIN,
+    SOLAR_WIND_HISTORY_LIMIT,
     UPDATE_INTERVAL_MINUTES,
     URL_JSON_BASE,
     URL_OVATION_AURORA,
     USER_AGENT,
+    XRAY_HISTORY_LIMIT,
 )
-from .models import XrasLocationConfig
+from .models import XrasConfigEntry, XrasLocationConfig
 from .parser import (
     build_ovation_grid,
     classify_xray_flux,
@@ -44,7 +47,7 @@ class XrasDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def __init__(
         self,
         hass: HomeAssistant,
-        entry: ConfigEntry,
+        entry: XrasConfigEntry,
         location: XrasLocationConfig,
     ) -> None:
         """Initialize the Space Weather coordinator."""
@@ -177,7 +180,7 @@ class XrasDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 parsed["aurora_index_latest"] = s_ai if (use_south and s_ai is not None) else n_ai
                 parsed["aurora_time"] = str(first.get("time", ""))
                 # Sample every 15 minutes (~96 points) to cover full 24h cleanly
-                parsed["aurora_history"] = ai_rows[::3][:96]
+                parsed["aurora_history"] = ai_rows[::AURORA_HISTORY_STEP][:AURORA_HISTORY_LIMIT]
 
         aurora_prob: float | None = None
         if self.location.latitude is not None and self.location.longitude is not None:
@@ -220,7 +223,7 @@ class XrasDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 parsed["solar_xray_latest"] = flux_val
                 parsed["solar_xray_class"] = cls_str
                 parsed["solar_xray_level"] = cls_lvl
-                parsed["xray_history"] = x_rows[:60]
+                parsed["xray_history"] = x_rows[:XRAY_HISTORY_LIMIT]
 
         for feed_key, field, target, allow_neg, hist_key in (
             ("swv", "v", "swv_current", False, "swv_history"),
@@ -242,7 +245,7 @@ class XrasDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 parsed[target] = is_valid_number(
                     valid_rows[0].get(field), allow_negative=allow_neg
                 )
-            parsed[hist_key] = valid_rows[:60]
+            parsed[hist_key] = valid_rows[:SOLAR_WIND_HISTORY_LIMIT]
 
         parsed.update(parse_xras_active_areas_html(res["active_areas"] or ""))
         parsed["updated_at_iso"] = local_now.isoformat()

@@ -27,14 +27,37 @@ _ALLOWED_MEDIA_KINDS = {"sun_corona", "sun_hmi", "aurora_map", "enlil"}
 _MEDIA_CACHE_TTL_SECONDS = 600.0
 
 
-def _find_first_coordinator(hass: HomeAssistant):
-    """Return any active XrasDataUpdateCoordinator instance."""
+def _resolve_coordinator(
+    hass: HomeAssistant,
+    entry_id: str | None = None,
+    *,
+    require_ovation: bool = False,
+):
+    """Return requested or first populated XrasDataUpdateCoordinator."""
     domain_data = hass.data.get(DOMAIN, {})
     runtimes = domain_data.get("runtimes", {})
+    if not isinstance(runtimes, dict) or not runtimes:
+        return None
+
+    if entry_id and entry_id in runtimes:
+        coord = getattr(runtimes[entry_id], "coordinator", None)
+        if coord is not None and (
+            (coord.ovation_grid if require_ovation else coord.data)
+        ):
+            return coord
+
+    fallback = None
     for runtime in runtimes.values():
-        if getattr(runtime, "coordinator", None) is not None:
-            return runtime.coordinator
-    return None
+        coord = getattr(runtime, "coordinator", None)
+        if coord is None:
+            continue
+        if fallback is None:
+            fallback = coord
+        if require_ovation and coord.ovation_grid:
+            return coord
+        if not require_ovation and coord.data:
+            return coord
+    return fallback
 
 
 def _convert_to_jpeg_sync(raw: bytes, fallback_ctype: str) -> tuple[bytes, str]:
@@ -74,7 +97,7 @@ class XrasMediaProxyView(HomeAssistantView):
             return web.Response(status=404, text="Unknown media kind")
 
         hass: HomeAssistant = request.app["hass"]
-        coordinator = _find_first_coordinator(hass)
+        coordinator = _resolve_coordinator(hass, request.query.get("entry_id"))
         if coordinator is None or not coordinator.data:
             return web.Response(status=503, text="Space Weather data not ready")
 
@@ -147,7 +170,11 @@ class XrasAuroraPointView(HomeAssistantView):
             return self.json({"error": "out_of_range"}, status_code=400)
 
         hass: HomeAssistant = request.app["hass"]
-        coordinator = _find_first_coordinator(hass)
+        coordinator = _resolve_coordinator(
+            hass,
+            request.query.get("entry_id"),
+            require_ovation=True,
+        )
         grid = coordinator.ovation_grid if coordinator else {}
         prob = interpolate_ovation_aurora(grid, lat, lon) if grid else 0.0
         elev, dark_sky = compute_solar_elevation(lat, lon)

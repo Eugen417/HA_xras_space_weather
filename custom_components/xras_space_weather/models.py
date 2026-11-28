@@ -38,5 +38,6 @@ class XrasRuntimeData:
     location: XrasLocationConfig
 
 
-XrasConfigEntry = ConfigEntry
+type XrasConfigEntry = ConfigEntry[XrasRuntimeData]
+
 
