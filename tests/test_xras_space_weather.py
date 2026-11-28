@@ -257,7 +257,9 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
         self.assertEqual(keys[2:], sorted(keys[2:]), "manifest.json keys after domain/name must be alphabetical")
         self.assertEqual(manifest["domain"], "xras_space_weather")
         self.assertEqual(manifest["requirements"], [])
-        self.assertEqual(manifest["version"], "4.1.0")
+        self.assertEqual(manifest["version"], "4.1.1")
+        self.assertEqual(manifest["version"], const_mod.FRONTEND_CARD_VERSION)
+        self.assertIn(f"V{manifest['version']}", (ROOT_DIR / "badges" / "release.svg").read_text(encoding="utf-8"))
         self.assertTrue(1 <= len(manifest.get("categories", [])) <= 3)
 
     def test_sensor_and_binary_sensor_platform_import_and_key_coverage(self) -> None:
@@ -368,7 +370,121 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
                 parsed = yaml.load(fp, Loader=_HALoader)
             self.assertIsNotNone(parsed, f"Empty YAML in {yp}")
 
+    def test_blueprints_source_url_and_jinja2_templates(self) -> None:
+        try:
+            import yaml  # type: ignore[import-untyped]
+        except ImportError:
+            return
+
+        class _HALoader(yaml.SafeLoader):
+            pass
+
+        _HALoader.add_constructor("!input", lambda loader, node: loader.construct_scalar(node))
+
+        blueprint_files = sorted((ROOT_DIR / "blueprints").rglob("*.yaml"))
+        self.assertEqual(len(blueprint_files), 6)
+        base_url = "https://github.com/Eugen417/HA_xras_space_weather/blob/main/"
+
+        for bp_file in blueprint_files:
+            rel_path = bp_file.relative_to(ROOT_DIR).as_posix()
+            raw_text = bp_file.read_text(encoding="utf-8")
+            self.assertNotIn("is truthy", raw_text, f"Forbidden non-HA Jinja2 test in {rel_path}")
+            parsed = yaml.load(raw_text, Loader=_HALoader)
+            bp_meta = parsed.get("blueprint", {})
+            self.assertEqual(
+                bp_meta.get("source_url"),
+                f"{base_url}{rel_path}",
+                f"Invalid or missing source_url in {rel_path}",
+            )
+
+        try:
+            import jinja2  # type: ignore[import-untyped]
+        except ImportError:
+            return
+
+        env = jinja2.Environment()
+        env.filters["from_json"] = lambda s: json.loads(s) if isinstance(s, str) else s
+        env.filters["to_json"] = lambda obj: json.dumps(obj)
+        env.filters["iif"] = lambda cond, t="", f="": t if cond else f
+        env.filters["slugify"] = lambda s: str(s).lower().replace(" ", "_")
+
+        def _walk_templates(node: object, path_label: str) -> None:
+            if isinstance(node, str) and ("{{" in node or "{%" in node):
+                try:
+                    env.from_string(node)
+                except jinja2.TemplateError as err:
+                    self.fail(f"Jinja2 syntax/test error in {path_label}: {err}\nTemplate: {node}")
+            elif isinstance(node, dict):
+                for k, v in node.items():
+                    _walk_templates(v, f"{path_label}.{k}")
+            elif isinstance(node, list):
+                for idx, item in enumerate(node):
+                    _walk_templates(item, f"{path_label}[{idx}]")
+
+        for yp in blueprint_files + sorted((ROOT_DIR / "examples").rglob("*.yaml")):
+            rel = yp.relative_to(ROOT_DIR).as_posix()
+            parsed_doc = yaml.load(yp.read_text(encoding="utf-8"), Loader=_HALoader)
+            _walk_templates(parsed_doc, rel)
+
+        # Live runtime render simulation (manual UI run vs trigger vs callback button)
+        for name in (
+            "space_weather_telegram_alerts.yaml",
+            "space_weather_telegram_alerts_en.yaml",
+            "space_weather_vk_alerts.yaml",
+            "space_weather_vk_alerts_en.yaml",
+        ):
+            bp_doc = yaml.load(
+                (ROOT_DIR / "blueprints" / "automation" / "Eugen417" / name).read_text(encoding="utf-8"),
+                Loader=_HALoader,
+            )
+            vars_block = bp_doc["actions"][1]["variables"]
+            choose_block = bp_doc["actions"][-1]["choose"]
+
+            # 1. Manual run from HA UI (no `trigger` variable defined)
+            ctx_manual = {
+                "brief": {"message": "OK", "sun_corona_url": "https://ha/sun.jpg", "aurora_map_url": "https://ha/aur.jpg"},
+                "notify_entity": "notify.vk",
+                "show_snackbar": True,
+            }
+            trig_id = env.from_string(vars_block["trig_id"]).render(**ctx_manual)
+            is_cb = env.from_string(vars_block["is_cb"]).render(**ctx_manual, trig_id=trig_id) == "True"
+            prefix = env.from_string(vars_block["prefix"]).render(**ctx_manual, trig_id=trig_id).strip()
+            self.assertEqual(trig_id, "")
+            self.assertFalse(is_cb)
+            self.assertEqual(prefix, "")
+
+            # 2. Storm trigger run
+            ctx_storm = dict(ctx_manual, trigger={"id": "storm"})
+            trig_storm = env.from_string(vars_block["trig_id"]).render(**ctx_storm)
+            prefix_storm = env.from_string(vars_block["prefix"]).render(**ctx_storm, trig_id=trig_storm).strip()
+            self.assertEqual(trig_storm, "storm")
+            self.assertIn("🚨", prefix_storm)
+
+            # 3. Callback button run (`sun_corona_url` truthiness check)
+            if "telegram" in name:
+                cmd = "/sw_en_sun" if "_en" in name else "/sw_sun"
+                ctx_cb = {
+                    "trigger": {"id": "tg_cb", "event": {"data": {"data": cmd}}},
+                    "brief": {"message": "OK", "sun_corona_url": "https://ha/sun.jpg"},
+                }
+                cond_tpl = choose_block[0]["sequence"][1]["choose"][0]["conditions"][0]["value_template"]
+                self.assertEqual(env.from_string(cond_tpl).render(**ctx_cb, cb_cmd=cmd), "True")
+            else:
+                cmd = "sw_en_sun" if "_en" in name else "sw_sun"
+                ctx_cb = {
+                    "trigger": {
+                        "id": "vk_cb",
+                        "event": {"data": {"entity_id": "notify.vk", "payload": json.dumps({"cmd": cmd})}},
+                    },
+                    "brief": {"message": "OK", "sun_corona_url": "https://ha/sun.jpg"},
+                    "notify_entity": "notify.vk",
+                }
+                cond_tpl = choose_block[0]["conditions"][0]["value_template"]
+                self.assertEqual(env.from_string(cond_tpl).render(**ctx_cb, is_cb=True, cb_cmd=cmd), "True")
+
+
 
 if __name__ == "__main__":
     unittest.main()
+
 

@@ -2,7 +2,7 @@
 
 <img src="custom_components/xras_space_weather/brand/icon@2x.png" alt="Space Weather IKI RAN" width="132" />
 
-# 🌌 Space Weather IKI RAN `v4.1.0`
+# 🌌 Space Weather IKI RAN `v4.1.1`
 
 [![Release](badges/release.svg)](https://github.com/Eugen417/HA_xras_space_weather/releases)
 [![Home Assistant](badges/home_assistant.svg)](https://www.home-assistant.io/)

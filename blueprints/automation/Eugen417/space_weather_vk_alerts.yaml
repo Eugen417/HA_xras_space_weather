@@ -5,6 +5,7 @@ blueprint:
     в чат ВКонтакте (VK Notify) с инлайн-кнопками короны Солнца 171Å и овала сияний.
   domain: automation
   author: Eugen417
+  source_url: https://github.com/Eugen417/HA_xras_space_weather/blob/main/blueprints/automation/Eugen417/space_weather_vk_alerts.yaml
   homeassistant:
     min_version: "2026.9.0"
   input:
@@ -112,9 +113,9 @@ conditions:
             value_template: "{{ daily_enabled }}"
       - condition: template
         value_template: >-
-          {% set raw_p = trigger.event.data.get('payload', {}) if trigger.id == 'vk_cb' else {} %}
+          {% set raw_p = trigger.event.data.get('payload', {}) if (trigger is defined and trigger.id == 'vk_cb') else {} %}
           {% set p = (raw_p | from_json) if (raw_p is string and raw_p.startswith('{')) else (raw_p if raw_p is mapping else {}) %}
-          {{ trigger.id == 'vk_cb'
+          {{ trigger is defined and trigger.id == 'vk_cb'
              and trigger.event.data.get('entity_id') == notify_entity
              and p.get('cmd') in ['sw_summary', 'sw_sun', 'sw_aurora'] }}
 
@@ -127,7 +128,8 @@ actions:
     response_variable: brief
 
   - variables:
-      is_cb: "{{ trigger.id == 'vk_cb' }}"
+      trig_id: "{{ trigger.id if trigger is defined else '' }}"
+      is_cb: "{{ trig_id == 'vk_cb' }}"
       cb_p: >-
         {% if is_cb %}
           {% set r = trigger.event.data.get('payload', {}) %}
@@ -135,9 +137,9 @@ actions:
         {% else %}{{ {} }}{% endif %}
       cb_cmd: "{{ cb_p.get('cmd', '') if cb_p is mapping else '' }}"
       prefix: >-
-        {% if trigger.id == 'storm' %}🚨 ВНИМАНИЕ: Магнитная буря!
-        {% elif trigger.id == 'aurora' %}🌌 ВНИМАНИЕ: Вероятность полярного сияния!
-        {% elif trigger.id == 'flare' %}☀️ ВНИМАНИЕ: Солнечная вспышка!
+        {% if trig_id == 'storm' %}🚨 ВНИМАНИЕ: Магнитная буря!
+        {% elif trig_id == 'aurora' %}🌌 ВНИМАНИЕ: Вероятность полярного сияния!
+        {% elif trig_id == 'flare' %}☀️ ВНИМАНИЕ: Солнечная вспышка!
         {% else %}{% endif %}
       full_msg: "{{ (prefix ~ '\n\n' ~ brief.message) if prefix else brief.message }}"
 
@@ -157,7 +159,7 @@ actions:
   - choose:
       - conditions:
           - condition: template
-            value_template: "{{ is_cb and cb_cmd == 'sw_sun' and brief.get('sun_corona_url') is truthy }}"
+            value_template: "{{ is_cb and cb_cmd == 'sw_sun' and (brief.get('sun_corona_url') | default('', true) | length > 0) }}"
         sequence:
           - action: vk_notify.send_photo
             target:
@@ -171,7 +173,7 @@ actions:
               keyboard: "{{ vk_kb }}"
       - conditions:
           - condition: template
-            value_template: "{{ is_cb and cb_cmd == 'sw_aurora' and brief.get('aurora_map_url') is truthy }}"
+            value_template: "{{ is_cb and cb_cmd == 'sw_aurora' and (brief.get('aurora_map_url') | default('', true) | length > 0) }}"
         sequence:
           - action: vk_notify.send_photo
             target:

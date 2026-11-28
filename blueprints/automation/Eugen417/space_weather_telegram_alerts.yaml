@@ -5,6 +5,7 @@ blueprint:
     сводка в Telegram Bot (HA 2026.9+) с инлайн-кнопками снимков короны Солнца 171Å и овала сияний.
   domain: automation
   author: Eugen417
+  source_url: https://github.com/Eugen417/HA_xras_space_weather/blob/main/blueprints/automation/Eugen417/space_weather_telegram_alerts.yaml
   homeassistant:
     min_version: "2026.9.0"
   input:
@@ -99,7 +100,7 @@ conditions:
             value_template: "{{ daily_enabled }}"
       - condition: template
         value_template: >-
-          {{ trigger.id == 'tg_cb'
+          {{ trigger is defined and trigger.id == 'tg_cb'
              and (trigger.event.data.get('data') | default('', true)).startswith('/sw_') }}
 
 actions:
@@ -111,12 +112,13 @@ actions:
     response_variable: brief
 
   - variables:
-      is_cb: "{{ trigger.id == 'tg_cb' }}"
+      trig_id: "{{ trigger.id if trigger is defined else '' }}"
+      is_cb: "{{ trig_id == 'tg_cb' }}"
       cb_cmd: "{{ trigger.event.data.get('data', '') if is_cb else '' }}"
       prefix: >-
-        {% if trigger.id == 'storm' %}🚨 ВНИМАНИЕ: Магнитная буря!
-        {% elif trigger.id == 'aurora' %}🌌 ВНИМАНИЕ: Вероятность полярного сияния!
-        {% elif trigger.id == 'flare' %}☀️ ВНИМАНИЕ: Солнечная вспышка!
+        {% if trig_id == 'storm' %}🚨 ВНИМАНИЕ: Магнитная буря!
+        {% elif trig_id == 'aurora' %}🌌 ВНИМАНИЕ: Вероятность полярного сияния!
+        {% elif trig_id == 'flare' %}☀️ ВНИМАНИЕ: Солнечная вспышка!
         {% else %}{% endif %}
       full_msg: "{{ (prefix ~ '\n\n' ~ brief.message) if prefix else brief.message }}"
 
@@ -135,7 +137,7 @@ actions:
           - choose:
               - conditions:
                   - condition: template
-                    value_template: "{{ cb_cmd == '/sw_sun' and brief.get('sun_corona_url') is truthy }}"
+                    value_template: "{{ cb_cmd == '/sw_sun' and (brief.get('sun_corona_url') | default('', true) | length > 0) }}"
                 sequence:
                   - action: telegram_bot.send_photo
                     data:
@@ -148,7 +150,7 @@ actions:
                       inline_keyboard: "{{ tg_kb }}"
               - conditions:
                   - condition: template
-                    value_template: "{{ cb_cmd == '/sw_aurora' and brief.get('aurora_map_url') is truthy }}"
+                    value_template: "{{ cb_cmd == '/sw_aurora' and (brief.get('aurora_map_url') | default('', true) | length > 0) }}"
                 sequence:
                   - action: telegram_bot.send_photo
                     data:

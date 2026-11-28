@@ -43,8 +43,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Install PyYAML
-        run: python -m pip install --upgrade pip pyyaml
+      - name: Install PyYAML & Jinja2
+        run: python -m pip install --upgrade pip pyyaml jinja2
       - name: Compile & Run Unit Tests
         run: |
           python -m py_compile custom_components/xras_space_weather/*.py tests/*.py

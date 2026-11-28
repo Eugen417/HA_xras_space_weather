@@ -6,6 +6,7 @@ blueprint:
     с динамическим приветствием и прощанием по времени суток через Яндекс Станцию.
   domain: script
   author: Eugen417
+  source_url: https://github.com/Eugen417/HA_xras_space_weather/blob/main/blueprints/script/Eugen417/space_weather_yandex_station_briefing.yaml
   homeassistant:
     min_version: "2026.9.0"
   input:

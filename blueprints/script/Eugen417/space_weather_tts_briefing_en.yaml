@@ -5,6 +5,7 @@ blueprint:
     and local aurora probability) on any Home Assistant media player or Yandex Station speaker.
   domain: script
   author: Eugen417
+  source_url: https://github.com/Eugen417/HA_xras_space_weather/blob/main/blueprints/script/Eugen417/space_weather_tts_briefing_en.yaml
   homeassistant:
     min_version: "2026.9.0"
   input:
