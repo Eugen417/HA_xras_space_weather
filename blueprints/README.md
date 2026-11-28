@@ -1,5 +1,7 @@
 # 🔔 Чертежи автоматизаций и скриптов (Home Assistant Blueprints)
 
+**🇷🇺 Русский** | **🇬🇧 [English Version](README.en.md)**
+
 Готовые чертежи для **Home Assistant `2026.9+`** позволяют в пару кликов настроить уведомления о магнитных бурях, полярных сияниях и солнечных вспышках в **Telegram**, **ВКонтакте (`VK Notify`)**, а также голосовую сводку на **Яндекс Станции (Алисе)**.
 
 ---
@@ -30,9 +32,6 @@
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FEugen417%2FHA_xras_space_weather%2Fblob%2Fmain%2Fblueprints%2Fscript%2FEugen417%2Fspace_weather_yandex_station_briefing.yaml)
 
-- 📄 Файл чертежа: [`script/Eugen417/space_weather_yandex_station_briefing.yaml`](script/Eugen417/space_weather_yandex_station_briefing.yaml)
+- 📄 Файл чертежа (RU): [`script/Eugen417/space_weather_yandex_station_briefing.yaml`](script/Eugen417/space_weather_yandex_station_briefing.yaml)
+- 📄 Файл чертежа (EN): [`script/Eugen417/space_weather_tts_briefing_en.yaml`](script/Eugen417/space_weather_tts_briefing_en.yaml)
 
----
-
-> 💡 **Локальная установка (при хранении репозитория приватно на локальном сервере Forgejo):**
-> Пока репозиторий закрыт от внешнего интернета, скопируйте папку `blueprints/` из репозитория в каталог `/config/blueprints/` вашего Home Assistant и нажмите **Настройки → Автоматизации и сцены → Чертежи** (обновите страницу) — все 3 чертежа сразу появятся в списке! Как только репозиторий будет опубликован на GitHub, кнопки **Import Blueprint** выше начнут импортировать их в 1 клик.

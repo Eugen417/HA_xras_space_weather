@@ -1,0 +1,196 @@
+blueprint:
+  name: "🌌 Space Weather: Magnetic Storm, Solar Flare & Aurora Alerts in VK (VK Notify)"
+  description: >-
+    Sends alerts for geomagnetic storms, local aurora probability, solar flares, and daily
+    briefings to VKontakte chats (VK Notify) with inline buttons for 171Å corona & aurora maps.
+  domain: automation
+  author: Eugen417
+  homeassistant:
+    min_version: "2026.9.0"
+  input:
+    vk_notify_entity:
+      name: VKontakte Chat (VK Notify)
+      selector:
+        entity:
+          filter:
+            - domain: notify
+              integration: vk_notify
+    storm_alert_entity:
+      name: Magnetic Storm Binary Sensor
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+              integration: xras_space_weather
+    aurora_alert_entity:
+      name: Aurora Watch Binary Sensor
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+              integration: xras_space_weather
+    flare_alert_entity:
+      name: Solar Flare Binary Sensor
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+              integration: xras_space_weather
+    enable_daily_schedule:
+      name: Enable daily scheduled briefing
+      default: true
+      selector:
+        boolean: {}
+    schedule_time:
+      name: Daily briefing time
+      default: "08:30:00"
+      selector:
+        time: {}
+    city_override:
+      name: Custom settlement label (optional)
+      default: ""
+      selector:
+        text: {}
+    show_snackbar:
+      name: Show VK snackbar toast on button press
+      default: true
+      selector:
+        boolean: {}
+
+mode: queued
+max: 10
+
+variables:
+  notify_entity: !input vk_notify_entity
+  city_label: !input city_override
+  daily_enabled: !input enable_daily_schedule
+  show_snackbar: !input show_snackbar
+  vk_kb:
+    - - label: "📊 Summary"
+        color: secondary
+        payload: { cmd: sw_en_summary }
+      - label: "☀️ Sun 171Å"
+        color: primary
+        payload: { cmd: sw_en_sun }
+      - label: "🌌 Oval"
+        color: positive
+        payload: { cmd: sw_en_aurora }
+
+triggers:
+  - trigger: state
+    entity_id: !input storm_alert_entity
+    from: "off"
+    to: "on"
+    id: storm
+  - trigger: state
+    entity_id: !input aurora_alert_entity
+    from: "off"
+    to: "on"
+    id: aurora
+  - trigger: state
+    entity_id: !input flare_alert_entity
+    from: "off"
+    to: "on"
+    id: flare
+  - trigger: time
+    at: !input schedule_time
+    id: daily
+  - trigger: event
+    event_type: vk_notify_callback
+    id: vk_cb
+
+conditions:
+  - condition: or
+    conditions:
+      - condition: trigger
+        id: [storm, aurora, flare]
+      - condition: and
+        conditions:
+          - condition: trigger
+            id: daily
+          - condition: template
+            value_template: "{{ daily_enabled }}"
+      - condition: template
+        value_template: >-
+          {% set r = trigger.event.data.get('payload', {}) if trigger.id == 'vk_cb' else {} %}
+          {% set p = (r | from_json) if (r is string and r.startswith('{')) else (r if r is mapping else {}) %}
+          {{ trigger.id == 'vk_cb'
+             and trigger.event.data.get('entity_id') == notify_entity
+             and p.get('cmd') in ['sw_en_summary', 'sw_en_sun', 'sw_en_aurora'] }}
+
+actions:
+  - action: xras_space_weather.get_briefing
+    data:
+      city_override: "{{ city_label }}"
+      language: "en"
+      include_wind: true
+      include_signed_media: true
+    response_variable: brief
+
+  - variables:
+      is_cb: "{{ trigger.id == 'vk_cb' }}"
+      cb_p: >-
+        {% if is_cb %}
+          {% set r = trigger.event.data.get('payload', {}) %}
+          {{ (r | from_json) if (r is string and r.startswith('{')) else (r if r is mapping else {}) }}
+        {% else %}{{ {} }}{% endif %}
+      cb_cmd: "{{ cb_p.get('cmd', '') if cb_p is mapping else '' }}"
+      prefix: >-
+        {% if trigger.id == 'storm' %}🚨 ALERT: Geomagnetic Storm!
+        {% elif trigger.id == 'aurora' %}🌌 ALERT: Aurora Watch!
+        {% elif trigger.id == 'flare' %}☀️ ALERT: Solar Flare!
+        {% else %}{% endif %}
+      full_msg: "{{ (prefix ~ '\n\n' ~ brief.message) if prefix else brief.message }}"
+
+  - if:
+      - condition: template
+        value_template: "{{ is_cb and show_snackbar }}"
+    then:
+      - action: vk_notify.answer_callback
+        target:
+          entity_id: !input vk_notify_entity
+        data:
+          event_id: "{{ trigger.event.data.event_id }}"
+          user_id: "{{ trigger.event.data.user_id }}"
+          message: "🌌 Updating space weather data..."
+        continue_on_error: true
+
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ is_cb and cb_cmd == 'sw_en_sun' and brief.get('sun_corona_url') is truthy }}"
+        sequence:
+          - action: vk_notify.send_photo
+            target:
+              entity_id: !input vk_notify_entity
+            data:
+              url: "{{ brief.sun_corona_url }}"
+              message: "{{ brief.message }}"
+              parse_mode: plain
+              inline_keyboard: true
+              auto_answer_callback: "{{ not show_snackbar }}"
+              keyboard: "{{ vk_kb }}"
+      - conditions:
+          - condition: template
+            value_template: "{{ is_cb and cb_cmd == 'sw_en_aurora' and brief.get('aurora_map_url') is truthy }}"
+        sequence:
+          - action: vk_notify.send_photo
+            target:
+              entity_id: !input vk_notify_entity
+            data:
+              url: "{{ brief.aurora_map_url }}"
+              message: "{{ brief.message }}"
+              parse_mode: plain
+              inline_keyboard: true
+              auto_answer_callback: "{{ not show_snackbar }}"
+              keyboard: "{{ vk_kb }}"
+    default:
+      - action: vk_notify.send_message
+        target:
+          entity_id: !input vk_notify_entity
+        data:
+          message: "{{ brief.message if is_cb else full_msg }}"
+          parse_mode: plain
+          inline_keyboard: true
+          auto_answer_callback: "{{ not show_snackbar }}"
+          keyboard: "{{ vk_kb }}"

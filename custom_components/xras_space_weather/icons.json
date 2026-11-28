@@ -13,7 +13,7 @@
           "g2": "mdi:lightning-bolt-outline",
           "g3": "mdi:lightning-bolt",
           "g4": "mdi:alert-octagon-outline",
-          "g5": "mdi:radiation"
+          "g5": "mdi:radioactive"
         }
       },
       "kp_forecast_today": {
@@ -73,7 +73,7 @@
         "default": "mdi:aurora"
       },
       "strong_solar_flare": {
-        "default": "mdi:sun-alert"
+        "default": "mdi:weather-sunny-alert"
       }
     }
   },

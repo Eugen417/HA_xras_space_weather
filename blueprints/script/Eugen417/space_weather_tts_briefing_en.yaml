@@ -1,0 +1,52 @@
+blueprint:
+  name: "🎙 Space Weather: Smart Speaker / Yandex Station TTS Briefing"
+  description: >-
+    Speaks a live time-aware space weather summary (Kp index, G1–G5 storm level, solar activity,
+    and local aurora probability) on any Home Assistant media player or Yandex Station speaker.
+  domain: script
+  author: Eugen417
+  homeassistant:
+    min_version: "2026.9.0"
+  input:
+    speaker_entity:
+      name: Smart Speaker Media Player
+      description: Select the target media_player.* entity.
+      selector:
+        entity:
+          domain: media_player
+    volume_level:
+      name: Playback Volume
+      default: 0.4
+      selector:
+        number:
+          min: 0.1
+          max: 1.0
+          step: 0.05
+          mode: slider
+    city_override:
+      name: Custom settlement name (optional)
+      description: Leave empty to use the configured integration location name.
+      default: ""
+      selector:
+        text: {}
+    include_wind:
+      name: Speak solar wind speed
+      default: false
+      selector:
+        boolean: {}
+    tts_action:
+      name: TTS Service Action
+      default: "tts.yandex_station_say"
+      selector:
+        text: {}
+
+mode: single
+
+sequence:
+  - action: xras_space_weather.announce_yandex_station
+    data:
+      media_player_entity_id: !input speaker_entity
+      volume_level: !input volume_level
+      city_override: !input city_override
+      include_wind: !input include_wind
+      tts_action: !input tts_action

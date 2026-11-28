@@ -2,7 +2,7 @@
 
 <img src="custom_components/xras_space_weather/brand/icon@2x.png" alt="Space Weather IKI RAN" width="132" />
 
-# Space Weather IKI RAN `v4.0.1`
+# Space Weather IKI RAN `v4.1.0-beta.1`
 
 [![Release](badges/release.svg)](https://github.com/Eugen417/HA_xras_space_weather/releases)
 [![Home Assistant](badges/home_assistant.svg)](https://www.home-assistant.io/)
@@ -10,15 +10,26 @@
 [![Data](badges/iki_ran_api.svg)](https://xras.ru)
 [![License](badges/license.svg)](LICENSE)
 
-**🇷🇺 [Русская документация](README.md)** · **🔔 [Blueprints Catalog](blueprints/README.md)** · **⚙️ [Cards & Automations Guide](docs/AUTOMATIONS_AND_CARDS.md)**
+**🇷🇺 [Русская документация](README.md)** · **🔔 [Blueprints Catalog](blueprints/README.en.md)** · **⚙️ [Cards & Automations Guide](docs/AUTOMATIONS_AND_CARDS.en.md)** · **📂 [YAML Examples](examples/en/README.md)**
 
-Comprehensive **Home Assistant 2026.9+** space weather suite powered by **IKI RAN (`xras.ru`)** and **NOAA OVATION-Prime (`1°×1°` global aurora oval)**. Includes **4 frosted-glass Lovelace cards + 1 header badge** inspired by *visionOS*, *Origami*, and *SmartPlex*, supporting **any town, village, or map coordinates on Earth**.
+Comprehensive **Home Assistant 2026.9+** space weather suite powered by **IKI RAN (`xras.ru`)** and **NOAA OVATION-Prime (`1°×1°` global aurora oval)**. Includes **4 modular Lovelace cards + 1 header badge** with 3 surface styles (*Frosted Glass*, *Dark Acrylic*, *Theme Default*) and support for **any town, village, or map coordinates on Earth**.
 
 </div>
 
+<p align="center">
+  <img width="48%" alt="All-in-One Space Weather Card" src="docs/images/card_all_ru.png" />
+  &nbsp;
+  <img width="48%" alt="Magnetic Storms Card" src="docs/images/card_storms_ru.png" />
+</p>
+<p align="center">
+  <img width="48%" alt="Solar Activity Card" src="docs/images/card_solar_ru.png" />
+  &nbsp;
+  <img width="48%" alt="Aurora Borealis Card" src="docs/images/card_aurora_ru.png" />
+</p>
+
 ---
 
-## ✨ Key Highlights in `v4.0.0`
+## ✨ Key Highlights in `v4.1`
 
 - **Any Settlement on Earth (Not Limited to `xras.ru` Cities):**
   - Pick your **Home Assistant home coordinates**, drop a pin on **any village/dacha on the world map**, bind to a moving **`person.*` / `zone.*` entity**, or choose from the **399 IKI RAN cities**.

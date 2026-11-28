@@ -1,0 +1,179 @@
+blueprint:
+  name: "🌌 Space Weather: Magnetic Storm, Solar Flare & Aurora Alerts in Telegram"
+  description: >-
+    Sends real-time alerts for geomagnetic storms, local aurora probability, strong solar flares
+    (C/M/X), and a daily briefing to Telegram Bot (Home Assistant 2026.9+) with interactive
+    inline buttons for live SDO/AIA 171Å solar corona and aurora oval maps.
+  domain: automation
+  author: Eugen417
+  homeassistant:
+    min_version: "2026.9.0"
+  input:
+    telegram_notify_entity:
+      name: Telegram Bot Chat
+      description: Select your target notify.telegram_bot_* chat or group entity.
+      selector:
+        entity:
+          filter:
+            - domain: notify
+              integration: telegram_bot
+    storm_alert_entity:
+      name: Magnetic Storm Binary Sensor
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+              integration: xras_space_weather
+    aurora_alert_entity:
+      name: Aurora Watch Binary Sensor
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+              integration: xras_space_weather
+    flare_alert_entity:
+      name: Solar Flare Binary Sensor
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+              integration: xras_space_weather
+    enable_daily_schedule:
+      name: Enable daily scheduled briefing
+      default: true
+      selector:
+        boolean: {}
+    schedule_time:
+      name: Daily briefing time
+      default: "08:30:00"
+      selector:
+        time: {}
+    city_override:
+      name: Custom settlement label (optional)
+      default: ""
+      selector:
+        text: {}
+
+mode: queued
+max: 10
+
+variables:
+  city_label: !input city_override
+  daily_enabled: !input enable_daily_schedule
+  tg_kb:
+    - - "📊 Summary:/sw_en_summary"
+      - "☀️ Sun 171Å:/sw_en_sun"
+      - "🌌 Aurora Oval:/sw_en_aurora"
+
+triggers:
+  - trigger: state
+    entity_id: !input storm_alert_entity
+    from: "off"
+    to: "on"
+    id: storm
+  - trigger: state
+    entity_id: !input aurora_alert_entity
+    from: "off"
+    to: "on"
+    id: aurora
+  - trigger: state
+    entity_id: !input flare_alert_entity
+    from: "off"
+    to: "on"
+    id: flare
+  - trigger: time
+    at: !input schedule_time
+    id: daily
+  - trigger: event
+    event_type: telegram_callback
+    id: tg_cb
+
+conditions:
+  - condition: or
+    conditions:
+      - condition: trigger
+        id: [storm, aurora, flare]
+      - condition: and
+        conditions:
+          - condition: trigger
+            id: daily
+          - condition: template
+            value_template: "{{ daily_enabled }}"
+      - condition: template
+        value_template: >-
+          {{ trigger.id == 'tg_cb'
+             and (trigger.event.data.get('data') | default('', true)).startswith('/sw_en_') }}
+
+actions:
+  - action: xras_space_weather.get_briefing
+    data:
+      city_override: "{{ city_label }}"
+      language: "en"
+      include_wind: true
+      include_signed_media: true
+    response_variable: brief
+
+  - variables:
+      is_cb: "{{ trigger.id == 'tg_cb' }}"
+      cb_cmd: "{{ trigger.event.data.get('data', '') if is_cb else '' }}"
+      prefix: >-
+        {% if trigger.id == 'storm' %}🚨 ALERT: Geomagnetic Storm Active!
+        {% elif trigger.id == 'aurora' %}🌌 ALERT: Elevated Local Aurora Probability!
+        {% elif trigger.id == 'flare' %}☀️ ALERT: Strong Solar Flare Detected!
+        {% else %}{% endif %}
+      full_msg: "{{ (prefix ~ '\n\n' ~ brief.message) if prefix else brief.message }}"
+
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ is_cb }}"
+        sequence:
+          - action: telegram_bot.answer_callback_query
+            data:
+              config_entry_id: "{{ trigger.event.data.bot.config_entry_id }}"
+              callback_query_id: "{{ trigger.event.data.id }}"
+              message: "🌌 Fetching live telemetry..."
+              show_alert: false
+            continue_on_error: true
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ cb_cmd == '/sw_en_sun' and brief.get('sun_corona_url') is truthy }}"
+                sequence:
+                  - action: telegram_bot.send_photo
+                    data:
+                      config_entry_id: "{{ trigger.event.data.bot.config_entry_id }}"
+                      chat_id: "{{ trigger.event.data.chat_id }}"
+                      url: "{{ brief.sun_corona_url }}"
+                      verify_ssl: false
+                      caption: "{{ brief.message }}"
+                      parse_mode: plain_text
+                      inline_keyboard: "{{ tg_kb }}"
+              - conditions:
+                  - condition: template
+                    value_template: "{{ cb_cmd == '/sw_en_aurora' and brief.get('aurora_map_url') is truthy }}"
+                sequence:
+                  - action: telegram_bot.send_photo
+                    data:
+                      config_entry_id: "{{ trigger.event.data.bot.config_entry_id }}"
+                      chat_id: "{{ trigger.event.data.chat_id }}"
+                      url: "{{ brief.aurora_map_url }}"
+                      verify_ssl: false
+                      caption: "{{ brief.message }}"
+                      parse_mode: plain_text
+                      inline_keyboard: "{{ tg_kb }}"
+            default:
+              - action: telegram_bot.send_message
+                data:
+                  config_entry_id: "{{ trigger.event.data.bot.config_entry_id }}"
+                  chat_id: "{{ trigger.event.data.chat_id }}"
+                  message: "{{ brief.message }}"
+                  parse_mode: plain_text
+                  inline_keyboard: "{{ tg_kb }}"
+    default:
+      - action: telegram_bot.send_message
+        data:
+          entity_id: !input telegram_notify_entity
+          message: "{{ full_msg }}"
+          parse_mode: plain_text
+          inline_keyboard: "{{ tg_kb }}"

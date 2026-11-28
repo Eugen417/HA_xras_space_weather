@@ -257,7 +257,7 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
         self.assertEqual(keys[2:], sorted(keys[2:]), "manifest.json keys after domain/name must be alphabetical")
         self.assertEqual(manifest["domain"], "xras_space_weather")
         self.assertEqual(manifest["requirements"], [])
-        self.assertEqual(manifest["version"], "4.0.1")
+        self.assertEqual(manifest["version"], "4.1.0-beta.1")
         self.assertTrue(1 <= len(manifest.get("categories", [])) <= 3)
 
     def test_sensor_and_binary_sensor_platform_import_and_key_coverage(self) -> None:
@@ -297,6 +297,9 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
         icons = json.loads((COMP_DIR / "icons.json").read_text(encoding="utf-8"))
         raw_icons = json.dumps(icons)
         self.assertEqual(raw_icons, raw_icons.lower(), "MDI icon names must be lowercase")
+        self.assertNotIn("mdi:sun-alert", raw_icons)
+        self.assertNotIn("mdi:radiation", raw_icons)
+        self.assertIn("mdi:weather-sunny-alert", raw_icons)
 
         # Strict brand/ rule: no root icon.png, no logo.png duplicate, no EXIF/XMP chunks
         self.assertFalse((COMP_DIR / "icon.png").exists())
@@ -320,6 +323,8 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
         js_path = COMP_DIR / "frontend" / "space-weather-cards.js"
         self.assertTrue(js_path.is_file())
         js_code = js_path.read_text(encoding="utf-8")
+        self.assertNotIn("visionOS", js_code)
+        self.assertNotIn("Origami", js_code)
         for tag in (
             "space-weather-card",
             "space-weather-storms-card",

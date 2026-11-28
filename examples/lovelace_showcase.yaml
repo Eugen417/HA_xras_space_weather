@@ -14,7 +14,7 @@ all_in_one_card:
   layout: tabs
   live_background: true
 
-# 3. Три независимые компактные стеклянные карточки (как в SmartPlex / visionOS):
+# 3. Три независимые компактные стеклянные карточки (Матовое стекло / Тёмный акрил / Системная тема):
 modular_sections_grid:
   type: grid
   cards:
@@ -23,7 +23,7 @@ modular_sections_grid:
       live_background: true
 
     - type: custom:space-weather-solar-card
-      surface_style: frosted
+      surface_style: tinted
       live_background: true
 
     - type: custom:space-weather-aurora-card

@@ -1,6 +1,5 @@
 /**
- * Space Weather IKI RAN — Frosted Glass Showcase Suite v4.0.0
- * Inspired by SmartPlex, visionOS, Origami & Lunar Phase Card.
+ * Space Weather IKI RAN — Frosted Glass Showcase Suite v4.1.0-beta.1
  *
  * Registers 4 resizable Lovelace cards + 1 header badge:
  *   1. custom:space-weather-card         (All-in-One Suite)
@@ -11,7 +10,7 @@
  */
 
 console.info(
-  "%c 🌌 SPACE-WEATHER-SUITE %c v4.0.1 ",
+  "%c 🌌 SPACE-WEATHER-SUITE %c v4.1.0-beta.1 ",
   "color:#fff;background:#151824;font-weight:700;padding:2px 6px;border-radius:4px 0 0 4px;",
   "color:#111;background:#38ef7d;font-weight:700;padding:2px 6px;border-radius:0 4px 4px 0;"
 );
@@ -157,10 +156,10 @@ const I18N = {
     edLocCustom: "Любая точка на карте мира",
     edLocEntityPick: "Сущность геопозиции",
     edLocMap: "Точка вашего населённого пункта на карте",
-    edSurface: "Стиль стекла и подложки",
-    edSurfFrosted: "Матовое стекло (visionOS / SmartPlex)",
-    edSurfAcrylic: "Глубокий тёмный акрил",
-    edSurfOrigami: "Чистая карточка (Origami / Тема HA)",
+    edSurface: "Стиль подложки",
+    edSurfFrosted: "Матовое стекло",
+    edSurfTinted: "Тёмный акрил",
+    edSurfTheme: "Системная тема",
     edLayout: "Режим компоновки",
     edLayTabs: "Вкладки (компактно)",
     edLayShowcase: "Витрина (всё на одном экране)",
@@ -236,10 +235,10 @@ const I18N = {
     edLocCustom: "Custom point on world map",
     edLocEntityPick: "Location entity",
     edLocMap: "Pick your settlement on map",
-    edSurface: "Glass & surface style",
-    edSurfFrosted: "Frosted Glass (visionOS / SmartPlex)",
-    edSurfAcrylic: "Deep Space Acrylic",
-    edSurfOrigami: "Clean Tactile (Origami / HA Theme)",
+    edSurface: "Surface style",
+    edSurfFrosted: "Frosted Glass",
+    edSurfTinted: "Dark Acrylic",
+    edSurfTheme: "Theme Default",
     edLayout: "Card layout",
     edLayTabs: "Segmented Tabs",
     edLayShowcase: "Full Showcase (single page)",
@@ -404,11 +403,13 @@ const SUITE_STYLES = `
     padding: 12px 14px;
     transition: padding 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   }
+  ha-card.sw-card.surface-tinted,
   ha-card.sw-card.surface-acrylic {
     background: rgba(10, 12, 20, 0.82);
     backdrop-filter: blur(28px) saturate(1.65);
     -webkit-backdrop-filter: blur(28px) saturate(1.65);
   }
+  ha-card.sw-card.surface-theme,
   ha-card.sw-card.surface-origami {
     background: var(--ha-card-background, var(--card-background-color, #1c1d24));
     color: var(--primary-text-color, #f5f5f7);
@@ -441,6 +442,7 @@ const SUITE_STYLES = `
       rgba(9, 11, 18, 0.84) 100%
     );
   }
+  ha-card.sw-card.surface-theme .sw-stage,
   ha-card.sw-card.surface-origami .sw-stage { opacity: 0.22; }
   .sw-bg-video, .sw-bg-img {
     position: absolute;
@@ -599,7 +601,7 @@ const SUITE_STYLES = `
     min-height: 0;
   }
 
-  /* Segmented Tabs (visionOS / Origami) */
+  /* Segmented Tabs */
   .sw-seg {
     display: grid;
     grid-auto-flow: column;
@@ -1212,9 +1214,15 @@ class SpaceWeatherBaseGlassCard extends HTMLElement {
       `;
     }
 
-    const surf = ["frosted", "acrylic", "origami"].includes(this._config.surface_style)
-      ? this._config.surface_style
-      : "frosted";
+    const rawSurf = this._config.surface_style;
+    const surf =
+      rawSurf === "acrylic"
+        ? "tinted"
+        : rawSurf === "origami"
+          ? "theme"
+          : ["frosted", "tinted", "theme"].includes(rawSurf)
+            ? rawSurf
+            : "frosted";
 
     this.style.setProperty("--sw-accent", accent);
     this.shadowRoot.innerHTML = `
@@ -1366,8 +1374,8 @@ function buildCardConfigForm(cardDomain) {
           mode: "dropdown",
           options: [
             { value: "frosted", label: tr(lang, "edSurfFrosted") },
-            { value: "acrylic", label: tr(lang, "edSurfAcrylic") },
-            { value: "origami", label: tr(lang, "edSurfOrigami") },
+            { value: "tinted", label: tr(lang, "edSurfTinted") },
+            { value: "theme", label: tr(lang, "edSurfTheme") },
           ],
         },
       },

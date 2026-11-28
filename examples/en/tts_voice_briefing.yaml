@@ -1,0 +1,34 @@
+# ==============================================================================
+# Space Weather Voice Briefing Scripts (Smart Speakers / Assist / Yandex Station)
+# ==============================================================================
+
+# Option 1: Built-in 1-step TTS announcement service
+space_weather_speaker_briefing:
+  alias: "Space Weather: Morning Voice Briefing"
+  icon: mdi:aurora
+  description: "Speaks a time-aware space weather summary on a media player"
+  sequence:
+    - action: xras_space_weather.announce_yandex_station
+      data:
+        media_player_entity_id: media_player.living_room_speaker
+        volume_level: 0.45
+        include_wind: true
+        # city_override: "Fairbanks"
+
+# Option 2: Fetch structured English briefing & speak via standard tts.speak
+space_weather_assist_tts:
+  alias: "Space Weather: Assist / Piper TTS Briefing"
+  icon: mdi:speaker-wireless
+  sequence:
+    - action: xras_space_weather.get_briefing
+      data:
+        language: "en"
+        include_wind: true
+        include_signed_media: false
+      response_variable: sw
+    - action: tts.speak
+      target:
+        entity_id: tts.piper
+      data:
+        media_player_entity_id: media_player.living_room_speaker
+        message: "{{ sw.tts_text }}"

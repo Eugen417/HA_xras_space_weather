@@ -1,0 +1,38 @@
+# ==============================================================================
+# Space Weather Suite — Home Assistant Sections & Lovelace Card Examples
+# Surface styles: frosted (Frosted Glass) | tinted (Dark Acrylic) | theme (Theme Default)
+# ==============================================================================
+
+# 1. Compact Header Badge (Dashboard Badges bar):
+badges_example:
+  - type: custom:space-weather-badge
+    badge_mode: combo
+
+# 2. All-in-One Card (Segmented Tabs + dynamic live backgrounds):
+all_in_one_card:
+  type: custom:space-weather-card
+  surface_style: frosted
+  layout: tabs
+  language: auto
+  live_background: true
+
+# 3. Three Independent Modular Cards (3–12 columns in HA Sections):
+modular_sections_grid:
+  type: grid
+  cards:
+    - type: custom:space-weather-storms-card
+      surface_style: frosted
+      live_background: true
+
+    - type: custom:space-weather-solar-card
+      surface_style: tinted
+      live_background: true
+
+    - type: custom:space-weather-aurora-card
+      surface_style: frosted
+      city: "Country House"
+      location_source: custom
+      location:
+        latitude: 64.5399
+        longitude: 40.5158
+      live_background: true

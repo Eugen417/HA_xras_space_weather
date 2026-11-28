@@ -41,16 +41,19 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[XrasBinarySensorDescription, ...] = (
         key="magnetic_storm",
         translation_key="magnetic_storm",
         device_class=BinarySensorDeviceClass.SAFETY,
+        icon="mdi:magnet-on",
     ),
     XrasBinarySensorDescription(
         key="aurora_watch",
         translation_key="aurora_watch",
         device_class=BinarySensorDeviceClass.LIGHT,
+        icon="mdi:aurora",
     ),
     XrasBinarySensorDescription(
         key="strong_solar_flare",
         translation_key="strong_solar_flare",
         device_class=BinarySensorDeviceClass.SAFETY,
+        icon="mdi:weather-sunny-alert",
     ),
 )
 

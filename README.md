@@ -2,7 +2,7 @@
 
 <img src="custom_components/xras_space_weather/brand/icon@2x.png" alt="Space Weather IKI RAN" width="132" />
 
-# 🌌 Space Weather IKI RAN `v4.0.1`
+# 🌌 Space Weather IKI RAN `v4.1.0-beta.1`
 
 [![Release](badges/release.svg)](https://github.com/Eugen417/HA_xras_space_weather/releases)
 [![Home Assistant](badges/home_assistant.svg)](https://www.home-assistant.io/)
@@ -10,15 +10,26 @@
 [![Data](badges/iki_ran_api.svg)](https://xras.ru)
 [![License](badges/license.svg)](LICENSE)
 
-**🇬🇧 [English Documentation](README.en.md)** · **🔔 [Каталог Blueprints](blueprints/README.md)** · **⚙️ [Гид по карточкам и автоматизациям](docs/AUTOMATIONS_AND_CARDS.md)**
+**🇬🇧 [English Documentation](README.en.md)** · **🔔 [Каталог Blueprints](blueprints/README.md)** · **⚙️ [Гид по карточкам](docs/AUTOMATIONS_AND_CARDS.md)** · **📂 [Примеры YAML](examples/README.md)**
 
-Премиальная интеграция космической погоды для **Home Assistant `2026.9+`** на базе телеметрии **Лаборатории солнечной астрономии ИКИ РАН и ИСЗФ СО РАН (`xras.ru`)** и глобальной модели аврорального овала **OVATION-Prime (`1°×1°`)**. Включает модульный пакет из **4 стеклянных карточек и мини-бейджа** в эстетике *SmartPlex*, *visionOS* и *Origami* с поддержкой **любого населённого пункта на карте мира**.
+Премиальная интеграция космической погоды для **Home Assistant `2026.9+`** на базе телеметрии **Лаборатории солнечной астрономии ИКИ РАН и ИСЗФ СО РАН (`xras.ru`)** и глобальной модели аврорального овала **OVATION-Prime (`1°×1°`)**. Включает модульный пакет из **4 стеклянных карточек и мини-бейджа** (3 стиля подложки: *Матовое стекло*, *Тёмный акрил*, *Системная тема*) с поддержкой **любого населённого пункта на карте мира**.
 
 </div>
 
+<p align="center">
+  <img width="48%" alt="Универсальная карточка Космическая погода" src="docs/images/card_all_ru.png" />
+  &nbsp;
+  <img width="48%" alt="Карточка Магнитные бури" src="docs/images/card_storms_ru.png" />
+</p>
+<p align="center">
+  <img width="48%" alt="Карточка Солнечная активность" src="docs/images/card_solar_ru.png" />
+  &nbsp;
+  <img width="48%" alt="Карточка Полярные сияния" src="docs/images/card_aurora_ru.png" />
+</p>
+
 ---
 
-## ✨ Что нового в `v4.0.0 Pro`
+## ✨ Главные возможности `v4.1`
 
 - **Любой населённый пункт Земли (не только 399 городов `xras.ru`):**
   - В мастере настройки интеграции и прямо в визуальном редакторе карточек можно выбрать **системную локацию дома HA**, поставить точку на **любой посёлок / деревню / дачу на интерактивной карте**, привязаться к координатам **`person.*` / `zone.*`** или выбрать опорный город ИКИ РАН.
