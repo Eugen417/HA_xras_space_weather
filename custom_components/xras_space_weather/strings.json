@@ -189,7 +189,7 @@
   },
   "exceptions": {
     "entry_not_found": {
-      "message": "Space Weather entry '{entry_id}' is not loaded."
+      "message": "Space Weather entry {entry_id} is not loaded."
     },
     "tts_failed": {
       "message": "Failed to announce space weather briefing: {error}"
