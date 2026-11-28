@@ -47,6 +47,8 @@
 
 ## 🚀 Установка и настройка
 
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?repository=HA_xras_space_weather&category=integration&owner=Eugen417)
+
 1. Установите интеграцию через **HACS → Интеграции** и перезапустите Home Assistant.
 2. Перейдите в **Настройки → Устройства и службы → Добавить интеграцию → Space Weather IKI RAN**.
 3. Выберите режим локации:
