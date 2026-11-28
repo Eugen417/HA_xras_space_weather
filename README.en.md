@@ -47,6 +47,8 @@ Space weather integration for **Home Assistant (`2026.9+`)** using telemetry fro
 
 ## 📦 Installation & Setup
 
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?repository=HA_xras_space_weather&category=integration&owner=Eugen417)
+
 1. Install the repository via **HACS → Integrations** and restart Home Assistant.
 2. Go to **Settings → Devices & Services → Add Integration → Space Weather IKI RAN**.
 3. Select a location mode (**Home Assistant home**, **Custom location & coordinates**, or **IKI RAN city directory**).
