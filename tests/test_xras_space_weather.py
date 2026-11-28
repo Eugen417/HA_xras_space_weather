@@ -257,7 +257,7 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
         self.assertEqual(keys[2:], sorted(keys[2:]), "manifest.json keys after domain/name must be alphabetical")
         self.assertEqual(manifest["domain"], "xras_space_weather")
         self.assertEqual(manifest["requirements"], [])
-        self.assertEqual(manifest["version"], "4.1.0-beta.2")
+        self.assertEqual(manifest["version"], "4.1.0-rc.1")
         self.assertTrue(1 <= len(manifest.get("categories", [])) <= 3)
 
     def test_sensor_and_binary_sensor_platform_import_and_key_coverage(self) -> None:
