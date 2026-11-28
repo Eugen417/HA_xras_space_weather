@@ -474,7 +474,10 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
 
         for desc in sensor_m.SENSOR_DESCRIPTIONS:
             ent = sensor_m.XrasSensor(fake_coord, fake_entry, loc, desc)
-            serialized = json.dumps(ent.extra_state_attributes, ensure_ascii=False).encode("utf-8")
+            s_attrs = ent.extra_state_attributes
+            self.assertNotIn("latitude", s_attrs, f"Sensor {desc.key} must not pollute HA Map with latitude")
+            self.assertNotIn("longitude", s_attrs, f"Sensor {desc.key} must not pollute HA Map with longitude")
+            serialized = json.dumps(s_attrs, ensure_ascii=False).encode("utf-8")
             self.assertLess(
                 len(serialized),
                 14000,

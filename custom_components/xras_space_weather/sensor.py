@@ -249,8 +249,6 @@ class XrasSensor(CoordinatorEntity[XrasDataUpdateCoordinator], SensorEntity):
             "location_name_en": self._location.display_name_en,
             "location_slug": self._location.slug,
             "city_alias": self._location.city_alias,
-            "latitude": self._location.latitude,
-            "longitude": self._location.longitude,
         }
         data = self.coordinator.data
         if not data:
