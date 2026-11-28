@@ -1,4 +1,4 @@
-# Cards, Geolocation & Automations Guide (`v4.1.0-beta.1`)
+# Cards, Geolocation & Automations Guide (`v4.1.0`)
 
 **🇷🇺 [Русская версия](AUTOMATIONS_AND_CARDS.md)** | **🇬🇧 English**
 
@@ -11,7 +11,7 @@ The bundled frontend module automatically registers **4 resizable Lovelace cards
 1. **`custom:space-weather-card` (`Space Weather: All-in-One`)** — combines magnetic storms, solar activity, and local aurora into a single card with 3 layout modes (`Segmented Tabs`, `Full Showcase`, `Compact Strip`) and automatic live background switching per tab.
 2. **`custom:space-weather-storms-card` (`Space Weather: Magnetic Storms`)** — 6 live `.mp4` geomagnetic backgrounds (`normal.mp4`, `g1.mp4`–`g5.mp4`), 3-hour Kp bars, storm probability distribution, and a `24 Hours / 27 Days` forecast toggle.
 3. **`custom:space-weather-solar-card` (`Space Weather: Solar Activity`)** — live animated solar plasma corona + 1-tap toggle to live **SDO/AIA `171 Å`** and **`HMI`** solar imagery via authenticated HA proxy, X-Ray flare class (`A/B/C/M/X`), `F10.7` radio flux, solar wind (`km/s`, `Bz` nT), sunspot count, and recent flares.
-4. **`custom:space-weather-aurora-card` (`Space Weather: Aurora Borealis`)** — animated aurora curtains, exact zenith probability (`%`) for any settlement on Earth, astronomical `dark_sky` / solar elevation badge, planetary `AI` index, and live oval map toggle.
+4. **`custom:space-weather-aurora-card` (`Space Weather: Aurora Borealis`)** — animated aurora curtains, local aurora oval probability (`%`) for custom coordinates, astronomical `dark_sky` / solar elevation badge, planetary `AI` index, and live oval map toggle.
 5. **`custom:space-weather-badge` (`Space Weather: Header Badge`)** — compact header pill (`Kp · Solar · Aurora`, `Kp`, `Aurora %`, or `Solar X-Ray`).
 
 <p align="center">
@@ -27,14 +27,14 @@ The bundled frontend module automatically registers **4 resizable Lovelace cards
 
 ---
 
-## 2. Custom Settlement & Coordinates in Cards
+## 2. Custom Location Name & Coordinates in Cards
 
-Every card allows overriding the target settlement independently of the 399 `xras.ru` reference cities:
+Every card allows customizing the displayed location name (geomagnetic forecasts come from the reference `xras.ru` city, while coordinates are used to estimate local aurora oval visibility and dark-sky status):
 
-- **`location_source: integration`** *(default)* — uses the configured integration entry (you can still set `city` to display a custom settlement title).
+- **`location_source: integration`** *(default)* — uses the configured integration entry (you can still set `city` to display a custom location label).
 - **`location_source: ha_home`** — uses Home Assistant's system home coordinates and name.
-- **`location_source: entity`** — dynamically tracks coordinates from any `person.*`, `zone.*`, `device_tracker.*`, or `weather.*` entity.
-- **`location_source: custom`** — pick any town, village, or map coordinates directly in the card's visual editor:
+- **`location_source: entity`** — tracks coordinates from any `person.*`, `zone.*`, `device_tracker.*`, or `weather.*` entity.
+- **`location_source: custom`** — set a custom location label and map coordinates directly in the card's visual editor:
 
 ```yaml
 type: custom:space-weather-aurora-card

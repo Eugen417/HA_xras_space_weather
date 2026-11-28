@@ -2,7 +2,7 @@
 
 <img src="custom_components/xras_space_weather/brand/icon@2x.png" alt="Space Weather IKI RAN" width="132" />
 
-# Space Weather IKI RAN `v4.1.0-rc.1`
+# Space Weather IKI RAN `v4.1.0`
 
 [![Release](badges/release.svg)](https://github.com/Eugen417/HA_xras_space_weather/releases)
 [![Home Assistant](badges/home_assistant.svg)](https://www.home-assistant.io/)
@@ -12,7 +12,7 @@
 
 **🇷🇺 [Русская документация](README.md)** · **🔔 [Blueprints Catalog](blueprints/README.en.md)** · **⚙️ [Cards & Automations Guide](docs/AUTOMATIONS_AND_CARDS.en.md)** · **📂 [YAML Examples](examples/en/README.md)**
 
-Comprehensive **Home Assistant 2026.9+** space weather suite powered by **IKI RAN (`xras.ru`)** and **NOAA OVATION-Prime (`1°×1°` global aurora oval)**. Includes **4 modular Lovelace cards + 1 header badge** with 3 surface styles (*Frosted Glass*, *Dark Acrylic*, *Theme Default*) and support for **any town, village, or map coordinates on Earth**.
+Space weather integration for **Home Assistant (`2026.9+`)** using telemetry from **IKI RAN (`xras.ru`)** and the **NOAA OVATION-Prime** aurora oval model. Provides 4 modular Lovelace cards, a header badge, briefing services, and ready-to-import notification blueprints.
 
 </div>
 
@@ -29,79 +29,93 @@ Comprehensive **Home Assistant 2026.9+** space weather suite powered by **IKI RA
 
 ---
 
-## ✨ Key Highlights in `v4.1`
+## ✨ Features
 
-- **Any Settlement on Earth (Not Limited to `xras.ru` Cities):**
-  - Pick your **Home Assistant home coordinates**, drop a pin on **any village/dacha on the world map**, bind to a moving **`person.*` / `zone.*` entity**, or choose from the **399 IKI RAN cities**.
-  - Exact zenith aurora probability (`%`) is bilinearly interpolated across the live `1°×1°` OVATION-Prime planetary grid, paired with astronomical `dark_sky` / `solar_elevation` checks.
-- **Modular Frosted-Glass Frontend Suite (Zero External Dependencies, 9 Languages):**
-  1. `custom:space-weather-card` — **All-in-One Suite** (`Tabs`, `Full Showcase`, or `Compact Strip`).
-  2. `custom:space-weather-storms-card` — **Magnetic Storms & Forecast** with 6 live `.mp4` backgrounds (`normal`, `g1`–`g5`), 3-hour Kp bars, storm probabilities, and 24h / 27-day toggle.
-  3. `custom:space-weather-solar-card` — **Solar Activity** with live plasma corona + 1-tap switch to live **SDO/AIA 171 Å** & **HMI** solar imagery via authenticated HA proxy, X-Ray flare class (`A/B/C/M/X`), `F10.7`, `Bz`/`Bt`, and active sunspots.
-  4. `custom:space-weather-aurora-card` — **Aurora Borealis** with animated aurora curtains, per-card custom coordinates, planetary `AI` index, and live oval map toggle.
-  5. `custom:space-weather-badge` — **Header Pill Badge** (`Kp · Solar · Aurora`) for Home Assistant Sections headers.
-- **Zero External Python Dependencies:** pure Python 3.13 stdlib parser, typed `runtime_data`, `OptionsFlowWithReload`, `diagnostics` with coordinate redaction, and HACS `zip_release` packaging.
-- **Ready-to-Use Blueprints & Voice Briefings:** built-in `xras_space_weather.get_briefing` & `xras_space_weather.announce_yandex_station` services plus automation blueprints for **Telegram Bot**, **VK Notify**, and **Yandex Station**.
+- **Location & Custom Display Name:**
+  - Geomagnetic indices and storm forecasts are fetched from the selected (or automatically matched nearest) reference station in the `xras.ru` directory.
+  - Both the integration options and individual cards let you customize the **displayed location name** (*e.g., "Home", "Country House", or your town*) and specify coordinates (HA home, map pin, or `person.*` / `zone.*` entity) to estimate local aurora oval probability and dark-sky conditions.
+- **4 Resizable Dashboard Cards + Header Badge (`3–12` columns in HA Sections, 9 UI languages):**
+  1. `custom:space-weather-card` — **All-in-One Card**: segmented tabs (*Storms / Solar / Aurora*), single-page layout, or compact strip.
+  2. `custom:space-weather-storms-card` — **Magnetic Storms & Forecast**: 6 live `.mp4` backgrounds (`normal`, `g1`–`g5`), 3-hour Kp bars, storm probabilities, and `24h / 27d` toggle.
+  3. `custom:space-weather-solar-card` — **Solar Activity**: animated corona + 1-tap toggle to live **SDO/AIA `171 Å`** & **`HMI`** solar imagery, X-Ray flare class (`A/B/C/M/X`), `F10.7`, solar wind (`km/s`, `Bz`), and sunspots.
+  4. `custom:space-weather-aurora-card` — **Aurora Borealis**: animated aurora curtains, IKI oval map toggle, planetary `AI` index, and dark-sky indicator.
+  5. `custom:space-weather-badge` — **Header Badge** (`Kp · Solar · Aurora`).
+  - Three surface styles: **Frosted Glass** (`frosted`), **Dark Acrylic** (`tinted`), **Theme Default** (`theme`).
+- **Briefing Services & Blueprints:** built-in `get_briefing`, `announce_yandex_station`, and `refresh` actions plus blueprints for **Telegram Bot**, **VK Notify**, and **Smart Speakers / Yandex Station**.
 
 ---
 
-## 📦 Installation
+## 📦 Installation & Setup
 
-### Via HACS
-1. Open **HACS → Integrations → Custom repositories**, add this repository with category **Integration**, and click **Download**.
-2. Restart Home Assistant.
-3. Go to **Settings → Devices & Services → Add Integration → Space Weather IKI RAN**.
-4. Choose your location mode (**Home Assistant home**, **Custom map point**, or **IKI RAN directory**).
-
-All 4 cards and the header badge are registered automatically without writing to `/config/www`.
+1. Install the repository via **HACS → Integrations** and restart Home Assistant.
+2. Go to **Settings → Devices & Services → Add Integration → Space Weather IKI RAN**.
+3. Select a location mode (**Home Assistant home**, **Custom location & coordinates**, or **IKI RAN city directory**).
+4. Open any dashboard editor — all 4 **Space Weather** cards and the header badge are registered automatically.
 
 > ⚠️ **Upgrading from `v3.x`:**
-> 1. Remove legacy `space-weather-card` instances from your dashboards and re-add the new `v4.x` cards.
-> 2. Open **Settings → Dashboards → (⋮) → Resources** and delete any old entries referencing `space-weather-card.js` (`/api/xras_sw_static/...`, `/hacsfiles/...`, or `/local/...`).
+> 1. Remove legacy `space-weather-card` instances from your dashboards and add the new `v4.x` cards.
+> 2. Open **Settings → Dashboards → (⋮) → Resources** and remove old `space-weather-card.js` entries (`/api/xras_sw_static/...`, `/hacsfiles/...`, `/local/...`).
 > 3. Clear your browser cache (`Ctrl+F5` / `Cmd+Shift+R`) and Companion App frontend cache.
+
+---
+
+## 📊 Entities, Attributes & Diagnostics
+
+Each configured entry creates **18 sensors** and **3 binary alert sensors**:
+
+<p align="center">
+  <img width="840" alt="Space Weather Device & Sensors Overview" src="docs/images/device_sensors_ru.png" />
+</p>
+
+### 1. Magnetosphere & Storm Forecasts (`sensor.<slug>_*`)
+| Entity Suffix | Unit | Description & Key Attributes |
+|---|---|---|
+| `kp_current` | `Kp` | Current geomagnetic `Kp` index. Attributes: `kp_notation` (`0`, `2+`, `3-`), `storm_level`, `status_text`, `history_3d`, `forecast_3d_array`, `forecast_month_next`. |
+| `storm_level` | `enum` | Scale state: `calm` (*G0*), `unsettled` (*Kp 4*), `g1`–`g5`. |
+| `kp_forecast_today` | `Kp` | Expected peak `Kp` today. |
+| `kp_forecast_tomorrow` | `Kp` | Expected peak `Kp` tomorrow. |
+| `kp_max_24h` | `Kp` | Rolling 24-hour peak `Kp` forecast. |
+| `xras_storm_probability` | `%` | Combined unsettled/storm probability today. Attributes: `prob_today_list`, `prob_tomorrow_list` (`[quiet, unsettled, storm]`), `forecast_3d_array`. |
+| `forecast27_max_kp` | `Kp` | 27-day peak `Kp` forecast. Attribute: `forecast_array`. |
+
+### 2. Solar Activity, Wind & Sunspots (`sensor.<slug>_*`)
+| Entity Suffix | Unit | Description & Key Attributes |
+|---|---|---|
+| `solar_xray_class` | — | Current solar X-Ray class (`A`, `B`, `C`, `M`, `X`, e.g. `B6.2` or `M1.4`). Attributes: `xray_flux`, `flares_items`, `sun_corona_proxy`, `sun_hmi_proxy`. |
+| `solar_flare_current_status` | — | Solar flare activity level. Attributes: `flare_index`, `flare_summary`, `flares_list` (24h flares). |
+| `solar_flare_last_info` | — | Summary of the latest recorded flare (class, timestamp, active region). |
+| `f10_forecast_today` | `sfu` | 10.7 cm solar radio flux (`F10.7`). |
+| `sunspots_count` | — | Active sunspot group count. Attributes: `sunspots_total_area`, `sunspots_list` (top-5 regions). |
+| `swv_current` | `km/s` | Solar wind speed. Attributes: `sw_temp`, `sw_temp_formatted` (`166k K`), `sw_density`, `sw_bt`, `sw_bz`, and hourly history arrays. |
+| `sw_bz` | `nT` | Interplanetary magnetic field `Bz` component (southward `-Bz` drives geomagnetic storms and auroras). |
+| `solar_xray_latest` | `W/m²` | Raw X-Ray flux *(disabled by default)*. |
+
+### 3. Aurora Borealis (`sensor.<slug>_*`)
+| Entity Suffix | Unit | Description & Key Attributes |
+|---|---|---|
+| `aurora_probability_local` | `%` | Estimated zenith aurora probability from the OVATION grid at configured coordinates. Attributes: `dark_sky`, `solar_elevation`, 24-hour `history`, `aurora_map_proxy`. |
+| `aurora_index_latest` | `AI` | Planetary aurora power index. Attributes: `north_index`, `south_index`, `time`. |
+
+### 4. Binary Alert Sensors (`binary_sensor.<slug>_*`) & Diagnostics
+- `magnetic_storm` — turns `on` when `Kp >= storm_kp_threshold` (default `5.0`).
+- `aurora_watch` — turns `on` when local aurora `% >= aurora_prob_threshold` (default `15%`).
+- `strong_solar_flare` — turns `on` on recent flares `>= flare_alert_class` (`C`, `M`, or `X`, default `M`).
+- `sensor.<slug>_telemetry_hub` *(Diagnostics)* — consolidated `< 12 KB` JSON attribute hub for external **E-Ink / Inker / TRMNL / ESPHome** displays without manual `template:` sensors.
 
 ---
 
 ## 🔔 Ready-to-Import Blueprints
 
+Catalog: **[`blueprints/README.en.md`](blueprints/README.en.md)** · YAML Examples: **[`examples/en/README.md`](examples/en/README.md)**.
+
 | Target | Blueprint | One-Click Import |
 |---|---|---|
-| **Telegram Bot (`2026.9+`)** | [`space_weather_telegram_alerts.yaml`](blueprints/automation/Eugen417/space_weather_telegram_alerts.yaml) | [![Import Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FEugen417%2FHA_xras_space_weather%2Fblob%2Fmain%2Fblueprints%2Fautomation%2FEugen417%2Fspace_weather_telegram_alerts.yaml) |
-| **VKontakte (`VK Notify`)** | [`space_weather_vk_alerts.yaml`](blueprints/automation/Eugen417/space_weather_vk_alerts.yaml) | [![Import Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FEugen417%2FHA_xras_space_weather%2Fblob%2Fmain%2Fblueprints%2Fautomation%2FEugen417%2Fspace_weather_vk_alerts.yaml) |
-| **Yandex Station (Alice TTS)** | [`space_weather_yandex_station_briefing.yaml`](blueprints/script/Eugen417/space_weather_yandex_station_briefing.yaml) | [![Import Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FEugen417%2FHA_xras_space_weather%2Fblob%2Fmain%2Fblueprints%2Fscript%2FEugen417%2Fspace_weather_yandex_station_briefing.yaml) |
-
----
-
-## 📊 Entities Created
-
-### Sensors (18)
-| Entity Suffix | Unit / Type | Description |
-|---|---|---|
-| `kp_current` | `Kp` | Current planetary geomagnetic Kp index (midnight-safe, `kp_notation` `2+`/`3-`) |
-| `storm_level` | `enum` | Scale `calm`, `unsettled`, `g1`–`g5` |
-| `kp_forecast_today` | `Kp` | Peak Kp expected today |
-| `kp_forecast_tomorrow` | `Kp` | Peak Kp expected tomorrow |
-| `kp_max_24h` | `Kp` | Rolling 24-hour peak Kp |
-| `xras_storm_probability` | `%` | Probability of unsettled/storm geomagnetic activity today |
-| `aurora_probability_local` | `%` | Exact zenith aurora probability at configured coordinates + 24h curve |
-| `aurora_index_latest` | `AI` | Planetary aurora power index (`n_ai` / `s_ai`) |
-| `solar_xray_class` | — | Live GOES/IKI X-Ray flare class (`A`, `B`, `C`, `M`, `X`) |
-| `solar_flare_current_status` | — | Current solar flare activity level & 24h flare list |
-| `solar_flare_last_info` | — | Latest recorded solar flare summary |
-| `swv_current` | `km/s` | Real-time solar wind speed, `166k K` temperature, density, `Bt`/`Bz` & hourly curves |
-| `sw_bz` | `nT` | Interplanetary magnetic field `Bz` component |
-| `f10_forecast_today` | `sfu` | 10.7 cm solar radio flux |
-| `sunspots_count` | — | Active sunspot region count + total area & top-5 regions |
-| `forecast27_max_kp` | `Kp` | 27-day long-range peak Kp & forecast array |
-| `telemetry_hub` | `Kp` | **Diagnostic JSON Hub** (`< 12 KB`) for external E-Ink / ESPHome / TRMNL displays |
-| `solar_xray_latest` | `W/m²` | Raw X-Ray flux *(disabled by default)* |
-
-### Binary Alert Sensors (3)
-- `binary_sensor.<slug>_magnetic_storm` — turns `on` when `Kp >= storm_kp_threshold` (default `5.0`).
-- `binary_sensor.<slug>_aurora_watch` — turns `on` when local aurora `% >= aurora_prob_threshold` (default `15%`).
-- `binary_sensor.<slug>_strong_solar_flare` — turns `on` on recent flares `>= flare_alert_class` (`C` / `M` / `X`).
+| **Telegram Bot (`2026.9+`)** | [`space_weather_telegram_alerts_en.yaml`](blueprints/automation/Eugen417/space_weather_telegram_alerts_en.yaml) | [![Import Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FEugen417%2FHA_xras_space_weather%2Fblob%2Fmain%2Fblueprints%2Fautomation%2FEugen417%2Fspace_weather_telegram_alerts_en.yaml) |
+| **VKontakte (`VK Notify`)** | [`space_weather_vk_alerts_en.yaml`](blueprints/automation/Eugen417/space_weather_vk_alerts_en.yaml) | [![Import Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FEugen417%2FHA_xras_space_weather%2Fblob%2Fmain%2Fblueprints%2Fautomation%2FEugen417%2Fspace_weather_vk_alerts_en.yaml) |
+| **Smart Speaker / Yandex TTS** | [`space_weather_tts_briefing_en.yaml`](blueprints/script/Eugen417/space_weather_tts_briefing_en.yaml) | [![Import Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FEugen417%2FHA_xras_space_weather%2Fblob%2Fmain%2Fblueprints%2Fscript%2FEugen417%2Fspace_weather_tts_briefing_en.yaml) |
 
 ---
 
 **Data Sources:** [Laboratory of Solar Astronomy IKI RAN & ISTP SB RAS](https://xras.ru) · NOAA SWPC OVATION-Prime  
 **Maintainer:** [@Eugen417](https://github.com/Eugen417)
+

@@ -1,16 +1,16 @@
 /**
- * Space Weather IKI RAN — Frosted Glass Showcase Suite v4.1.0-rc.1
+ * Space Weather IKI RAN — Lovelace Cards & Header Badge v4.1.0
  *
  * Registers 4 resizable Lovelace cards + 1 header badge:
- *   1. custom:space-weather-card         (All-in-One Suite)
+ *   1. custom:space-weather-card         (All-in-One Card)
  *   2. custom:space-weather-storms-card  (Magnetic Storms & Kp Forecast)
  *   3. custom:space-weather-solar-card   (Solar Activity, Flares & Wind)
- *   4. custom:space-weather-aurora-card  (Aurora Borealis & Custom Settlement)
+ *   4. custom:space-weather-aurora-card  (Aurora Borealis & Custom Location)
  *   5. custom:space-weather-badge        (Compact Header Badge)
  */
 
 console.info(
-  "%c 🌌 SPACE-WEATHER-SUITE %c v4.1.0-rc.1 ",
+  "%c 🌌 SPACE-WEATHER-SUITE %c v4.1.0 ",
   "color:#fff;background:#151824;font-weight:700;padding:2px 6px;border-radius:4px 0 0 4px;",
   "color:#111;background:#38ef7d;font-weight:700;padding:2px 6px;border-radius:0 4px 4px 0;"
 );
@@ -93,7 +93,7 @@ const I18N = {
   ru: {
     nativeName: "Русский",
     cardAll: "Космическая погода: Универсальная",
-    descAll: "Премиальная витрина магнитных бурь, Солнца и полярных сияний с живым фоном",
+    descAll: "Сводная карточка магнитных бурь, солнечной активности и полярных сияний",
     cardStorms: "Космическая погода: Магнитные бури",
     descStorms: "Живой видео-фон G1–G5, почасовой индекс Kp и прогноз магнитных бурь на 3/27 дней",
     cardSolar: "Космическая погода: Солнечная активность",
@@ -153,7 +153,7 @@ const I18N = {
     edLocIntegration: "Из настроек интеграции",
     edLocHaHome: "Системный дом Home Assistant",
     edLocEntity: "Сущность с координатами (person / zone)",
-    edLocCustom: "Любая точка на карте мира",
+    edLocCustom: "Точка на карте",
     edLocEntityPick: "Сущность геопозиции",
     edLocMap: "Точка вашего населённого пункта на карте",
     edSurface: "Стиль подложки",
@@ -172,7 +172,7 @@ const I18N = {
   en: {
     nativeName: "English",
     cardAll: "Space Weather: All-in-One",
-    descAll: "Premium showcase of magnetic storms, solar flares & aurora with live backgrounds",
+    descAll: "Combined card for magnetic storms, solar activity & aurora with live backgrounds",
     cardStorms: "Space Weather: Magnetic Storms",
     descStorms: "Live G1–G5 video background, 3-hour Kp bars & 3/27-day storm forecast",
     cardSolar: "Space Weather: Solar Activity",
@@ -232,7 +232,7 @@ const I18N = {
     edLocIntegration: "Integration device location",
     edLocHaHome: "Home Assistant home coordinates",
     edLocEntity: "Location entity (person / zone)",
-    edLocCustom: "Custom point on world map",
+    edLocCustom: "Custom point on map",
     edLocEntityPick: "Location entity",
     edLocMap: "Pick your settlement on map",
     edSurface: "Surface style",

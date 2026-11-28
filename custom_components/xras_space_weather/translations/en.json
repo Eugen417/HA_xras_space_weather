@@ -16,8 +16,8 @@
         }
       },
       "custom": {
-        "title": "Custom Settlement on Map",
-        "description": "Pick any town, village, dacha, or coordinates on Earth.",
+        "title": "Custom Location & Coordinates",
+        "description": "Set your custom location name and map coordinates (nearest IKI RAN station is selected automatically; coordinates are used for aurora oval estimation).",
         "data": {
           "custom_name": "Settlement name",
           "location": "Coordinates on map"

@@ -1,4 +1,4 @@
-"""Sensor platform for Space Weather IKI RAN v4.0.1 Super Pro."""
+"""Sensor platform for Space Weather IKI RAN."""
 
 from __future__ import annotations
 
