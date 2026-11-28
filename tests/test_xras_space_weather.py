@@ -257,7 +257,7 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
         self.assertEqual(keys[2:], sorted(keys[2:]), "manifest.json keys after domain/name must be alphabetical")
         self.assertEqual(manifest["domain"], "xras_space_weather")
         self.assertEqual(manifest["requirements"], [])
-        self.assertEqual(manifest["version"], "4.1.0-beta.1")
+        self.assertEqual(manifest["version"], "4.1.0-beta.2")
         self.assertTrue(1 <= len(manifest.get("categories", [])) <= 3)
 
     def test_sensor_and_binary_sensor_platform_import_and_key_coverage(self) -> None:
@@ -292,6 +292,9 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
         self.assertEqual(k_s, k_en, f"strings vs en mismatch: {k_s ^ k_en}")
         self.assertEqual(k_s, k_ru, f"strings vs ru mismatch: {k_s ^ k_ru}")
         self.assertGreaterEqual(len(k_s), 55)
+        for full_k in k_s:
+            for seg in full_k.split("."):
+                self.assertEqual(seg, seg.lower(), f"Hassfest requires lowercase translation key: {full_k}")
 
     def test_icons_json_and_brand_hygiene_no_exif(self) -> None:
         icons = json.loads((COMP_DIR / "icons.json").read_text(encoding="utf-8"))

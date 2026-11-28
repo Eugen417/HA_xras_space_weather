@@ -449,7 +449,7 @@ class XrasOptionsFlow(OptionsFlowWithReload):
                     CONF_FLARE_ALERT_CLASS,
                     default=str(
                         opts.get(CONF_FLARE_ALERT_CLASS, DEFAULT_FLARE_ALERT_CLASS)
-                    ),
+                    ).lower(),
                 ): SelectSelector(
                     SelectSelectorConfig(
                         options=list(FLARE_CLASSES),

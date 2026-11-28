@@ -75,9 +75,9 @@
     },
     "flare_alert_class": {
       "options": {
-        "C": "Class C (moderate flares and above)",
-        "M": "Class M (strong flares and above)",
-        "X": "Class X (extreme flares only)"
+        "c": "Class C (moderate flares and above)",
+        "m": "Class M (strong flares and above)",
+        "x": "Class X (extreme flares only)"
       }
     }
   },

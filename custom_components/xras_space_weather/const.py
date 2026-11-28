@@ -7,7 +7,7 @@ from homeassistant.const import Platform
 DOMAIN = "xras_space_weather"
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
 
-FRONTEND_CARD_VERSION = "4.1.0-beta.1"
+FRONTEND_CARD_VERSION = "4.1.0-beta.2"
 FRONTEND_STATIC_URL_BASE = "/api/xras_space_weather/static"
 FRONTEND_JS_URL = f"{FRONTEND_STATIC_URL_BASE}/space-weather-cards.js"
 LEGACY_STATIC_URL_BASE = "/api/xras_sw_static"
@@ -44,8 +44,8 @@ CONF_FLARE_ALERT_CLASS = "flare_alert_class"
 
 DEFAULT_STORM_KP_THRESHOLD = 5.0
 DEFAULT_AURORA_PROB_THRESHOLD = 15
-DEFAULT_FLARE_ALERT_CLASS = "M"
-FLARE_CLASSES = ("C", "M", "X")
+DEFAULT_FLARE_ALERT_CLASS = "m"
+FLARE_CLASSES = ("c", "m", "x")
 
 STORM_LEVEL_OPTIONS = [
     "calm",
