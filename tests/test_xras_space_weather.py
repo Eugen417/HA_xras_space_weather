@@ -336,7 +336,7 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
         self.assertEqual(keys[2:], sorted(keys[2:]), "manifest.json keys after domain/name must be alphabetical")
         self.assertEqual(manifest["domain"], "xras_space_weather")
         self.assertEqual(manifest["requirements"], [])
-        self.assertEqual(manifest["version"], "4.1.4-beta.1")
+        self.assertEqual(manifest["version"], "4.1.4")
         self.assertEqual(manifest["version"], const_mod.FRONTEND_CARD_VERSION)
         self.assertIn(
             f"V{manifest['version'].upper()}",

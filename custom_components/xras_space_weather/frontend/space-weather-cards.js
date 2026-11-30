@@ -1,5 +1,5 @@
 /**
- * Space Weather IKI RAN — Lovelace Cards & Header Badge v4.1.4-beta.1
+ * Space Weather IKI RAN — Lovelace Cards & Header Badge v4.1.4
  *
  * Registers 4 resizable Lovelace cards + 1 header badge:
  *   1. custom:space-weather-card         (All-in-One Card)
@@ -10,7 +10,7 @@
  */
 
 console.info(
-  "%c 🌌 SPACE-WEATHER-SUITE %c v4.1.4-beta.1 ",
+  "%c 🌌 SPACE-WEATHER-SUITE %c v4.1.4 ",
   "color:#fff;background:#151824;font-weight:700;padding:2px 6px;border-radius:4px 0 0 4px;",
   "color:#111;background:#38ef7d;font-weight:700;padding:2px 6px;border-radius:0 4px 4px 0;"
 );
