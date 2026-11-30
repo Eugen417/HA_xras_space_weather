@@ -303,6 +303,26 @@ def extract_day_hourly_slots(day_obj: dict[str, Any]) -> list[tuple[int, float]]
     return slots
 
 
+def _select_27d_window(
+    fl_days: list[Any],
+    ref_date_str: str = "",
+) -> list[dict[str, Any]]:
+    """Return up to 27 chronological forecast days starting from ref_date_str."""
+    valid_days = [
+        d for d in (fl_days or [])
+        if isinstance(d, dict) and d.get("time")
+    ]
+    valid_days.sort(key=lambda d: str(d.get("time") or ""))
+    if len(ref_date_str) == 10:
+        from_today = [
+            d for d in valid_days
+            if str(d.get("time") or "")[:10] >= ref_date_str
+        ]
+        if len(from_today) >= 20:
+            valid_days = from_today
+    return valid_days[:27]
+
+
 def parse_kp_and_forecasts(
     kp_3d_data: Any,
     kpf_3d_data: Any,
@@ -400,8 +420,9 @@ def parse_kp_and_forecasts(
         fl_days = kpfl_data.get("data")
         if isinstance(fl_days, list):
             out["forecast27_array"] = fl_days
+            win27 = _select_27d_window(fl_days, today_str)
             v27 = [
-                m for d in fl_days if isinstance(d, dict)
+                m for d in win27
                 if (m := is_valid_number(d.get("max_kp"))) is not None
             ]
             for d in fl_days:
@@ -953,6 +974,7 @@ def build_display_telemetry_payload(
     p_today = data.get("xras_storm_prob_today", [100, 0, 0])
     p_tmrw = data.get("xras_storm_prob_tomorrow", [100, 0, 0])
     aur_hist = (data.get("aurora_history") or [])[::2][:48]  # 30-min step over 24h
+    ref_date = str(data.get("updated_at_iso") or "")[:10]
 
     return {
         "location": location_name,
@@ -971,7 +993,9 @@ def build_display_telemetry_payload(
         "storm_prob_tomorrow": p_tmrw,
         "history_3d": data.get("kp_3d_array", []),
         "forecast_3d_array": data.get("forecast_3d_array", []),
-        "forecast27_array": (data.get("forecast27_array") or [])[:27],
+        "forecast27_array": _select_27d_window(
+            data.get("forecast27_array") or [], ref_date
+        ),
         "aurora_prob": data.get("aurora_probability_local", 0.0),
         "aurora_index": data.get("aurora_index_latest"),
         "dark_sky": data.get("dark_sky", False),

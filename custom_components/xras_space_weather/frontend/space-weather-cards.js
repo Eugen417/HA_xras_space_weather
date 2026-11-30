@@ -1,5 +1,5 @@
 /**
- * Space Weather IKI RAN — Lovelace Cards & Header Badge v4.1.3
+ * Space Weather IKI RAN — Lovelace Cards & Header Badge v4.1.4
  *
  * Registers 4 resizable Lovelace cards + 1 header badge:
  *   1. custom:space-weather-card         (All-in-One Card)
@@ -10,7 +10,7 @@
  */
 
 console.info(
-  "%c 🌌 SPACE-WEATHER-SUITE %c v4.1.3 ",
+  "%c 🌌 SPACE-WEATHER-SUITE %c v4.1.4 ",
   "color:#fff;background:#151824;font-weight:700;padding:2px 6px;border-radius:4px 0 0 4px;",
   "color:#111;background:#38ef7d;font-weight:700;padding:2px 6px;border-radius:0 4px 4px 0;"
 );
@@ -123,6 +123,7 @@ const I18N = {
     probStorm: "Буря",
     view24h: "24 часа",
     view27d: "27 дней",
+    peak27: "пик",
     xrayClass: "Рентген",
     radioF10: "Поток F10.7",
     solarWind: "Солн. ветер",
@@ -202,6 +203,7 @@ const I18N = {
     probStorm: "Storm",
     view24h: "24 Hours",
     view27d: "27 Days",
+    peak27: "max",
     xrayClass: "X-Ray",
     radioF10: "F10.7 Flux",
     solarWind: "Solar Wind",
@@ -319,6 +321,7 @@ function resolveXrasBundle(hass, config) {
     kpToday: pick("kp_forecast_today"),
     kpTmrw: pick("kp_forecast_tomorrow"),
     kp24h: pick("kp_max_24h"),
+    kp27: pick("forecast27_max_kp"),
     stormProb: pick("xras_storm_probability"),
     auroraProb: pick("aurora_probability_local"),
     auroraIdx: pick("aurora_index_latest"),
@@ -701,22 +704,59 @@ const SUITE_STYLES = `
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 6px;
     font-size: 11px;
     font-weight: 600;
     opacity: 0.86;
     margin-bottom: 7px;
   }
+  .sw-hz-readout {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .sw-bars {
     display: grid;
     grid-auto-flow: column;
-    grid-auto-columns: 1fr;
+    grid-auto-columns: minmax(0, 1fr);
     gap: 4px;
     height: 54px;
     align-items: end;
   }
+  .sw-bars.is-27d {
+    gap: 2px;
+    height: 60px;
+  }
   .sw-bar-col { display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; gap: 3px; min-width: 0; }
+  .sw-bars.is-27d .sw-bar-col { cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
   .sw-bar-fill { width: 100%; max-width: 18px; border-radius: 5px 5px 2px 2px; min-height: 4px; transition: height 0.3s ease; }
+  .sw-bars.is-27d .sw-bar-fill {
+    max-width: 12px;
+    border-radius: 3px 3px 1px 1px;
+    opacity: 0.88;
+    transition: height 0.3s ease, opacity 0.14s ease, transform 0.14s ease, box-shadow 0.14s ease;
+  }
+  .sw-bars.is-27d .sw-bar-col:hover .sw-bar-fill,
+  .sw-bars.is-27d .sw-bar-col.is-sel .sw-bar-fill {
+    opacity: 1;
+    transform: scaleY(1.05);
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.45);
+  }
   .sw-bar-lbl { font-size: 9px; opacity: 0.68; line-height: 1; }
+  .sw-bars.is-27d .sw-bar-lbl {
+    width: 0;
+    height: 9px;
+    display: flex;
+    justify-content: center;
+    font-size: 8.5px;
+    white-space: nowrap;
+    overflow: visible;
+  }
+  .sw-bars.is-27d .sw-bar-col.is-sel .sw-bar-lbl { opacity: 1; font-weight: 700; }
   .sw-prob-bar { display: flex; height: 7px; border-radius: 999px; overflow: hidden; background: rgba(255,255,255,0.08); margin-top: 5px; }
   .sw-prob-legend { display: flex; justify-content: space-between; font-size: 10px; opacity: 0.8; margin-top: 4px; gap: 6px; flex-wrap: wrap; }
   .sw-list { display: flex; flex-direction: column; gap: 5px; }
@@ -754,6 +794,52 @@ function extractHourlyBars(forecast3d, history3d) {
   return out.slice(0, 8);
 }
 
+function formatShortDayLabel(isoDate, lang) {
+  const raw = String(isoDate || "").slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    try {
+      const dt = new Date(`${raw}T12:00:00Z`);
+      if (!isNaN(dt.getTime())) {
+        const locTag = lang === "zh-Hans" ? "zh-CN" : lang || "en";
+        return new Intl.DateTimeFormat(locTag, {
+          day: "numeric",
+          month: "short",
+          timeZone: "UTC",
+        }).format(dt);
+      }
+    } catch (_e) {}
+    return `${raw.slice(8, 10)}.${raw.slice(5, 7)}`;
+  }
+  return raw;
+}
+
+function extract27DayBars(rawList, refIsoDate) {
+  if (!Array.isArray(rawList) || !rawList.length) return [];
+  const valid = rawList
+    .filter((d) => d && typeof d === "object" && d.time)
+    .slice()
+    .sort((a, b) => String(a.time || "").localeCompare(String(b.time || "")));
+  const ref = String(refIsoDate || "").slice(0, 10);
+  const fromToday = /^\d{4}-\d{2}-\d{2}$/.test(ref)
+    ? valid.filter((d) => String(d.time || "").slice(0, 10) >= ref)
+    : valid;
+  const days = (fromToday.length >= 20 ? fromToday : valid).slice(0, 27);
+  const total = days.length;
+  return days.map((d, idx) => {
+    const date = String(d.time || "").slice(0, 10);
+    const parsed = parseFloat(String(d.max_kp ?? "").replace(",", "."));
+    const val = !isNaN(parsed) && parsed >= 0 ? parsed : 0;
+    const showLbl = idx === total - 1 || (idx % 3 === 0 && total - 1 - idx >= 2);
+    return {
+      idx,
+      date,
+      lbl: date.slice(8, 10),
+      showLbl,
+      val,
+    };
+  });
+}
+
 class SpaceWeatherBaseGlassCard extends HTMLElement {
   constructor() {
     super();
@@ -764,6 +850,7 @@ class SpaceWeatherBaseGlassCard extends HTMLElement {
     this._spinning = false;
     this._activeTab = "summary";
     this._forecastHorizon = "24h";
+    this._selected27Idx = null;
     this._sunMediaMode = "anim"; // anim | 171 | hmi
     this._auroraMediaMode = "anim"; // anim | map
     this._customPoint = null;
@@ -899,24 +986,50 @@ class SpaceWeatherBaseGlassCard extends HTMLElement {
     const attrs = b.kp?.attributes || {};
     const pToday = Array.isArray(attrs.prob_today_list) ? attrs.prob_today_list : [100, 0, 0];
 
+    const is27d = this._forecastHorizon === "27d";
     let chartBars = [];
-    if (this._forecastHorizon === "27d") {
-      const f27 = Array.isArray(attrs.forecast_month_next) ? attrs.forecast_month_next.slice().reverse() : [];
-      chartBars = f27.slice(0, 14).map((d) => ({
-        lbl: String(d.time || "").slice(8, 10),
-        val: parseFloat(d.max_kp) || 0,
-      }));
+    let chartHeadLeftHtml = `<span>${escapeHtml(tr(lang, "stormProb"))}</span>`;
+    if (is27d) {
+      const raw27 = Array.isArray(attrs.forecast_month_next)
+        ? attrs.forecast_month_next
+        : Array.isArray(b.kp27?.attributes?.forecast_array)
+          ? b.kp27.attributes.forecast_array
+          : [];
+      chartBars = extract27DayBars(raw27, attrs.updated_at);
+      if (chartBars.length) {
+        const max27 = chartBars.reduce((acc, it) => Math.max(acc, it.val), 0);
+        const max27Col = kpColor(max27);
+        const defaultText = `${tr(lang, "view27d")} · ${tr(lang, "peak27")} ${max27.toFixed(1)} Kp`;
+        const selBar =
+          this._selected27Idx != null && chartBars[this._selected27Idx]
+            ? chartBars[this._selected27Idx]
+            : null;
+        const initCol = selBar ? kpColor(selBar.val) : max27Col;
+        const initText = selBar
+          ? `${formatShortDayLabel(selBar.date, lang)} · ${selBar.val.toFixed(1)} Kp`
+          : defaultText;
+        chartHeadLeftHtml = `<span class="sw-hz-readout" data-default-text="${escapeHtml(defaultText)}" data-default-col="${max27Col}"><span class="sw-dot" style="color:${initCol};background:${initCol};"></span><span class="sw-hz-text">${escapeHtml(initText)}</span></span>`;
+      }
     } else {
       chartBars = extractHourlyBars(attrs.forecast_3d_array, attrs.history_3d);
     }
 
     const barsHtml = chartBars.length
-      ? `<div class="sw-bars">
+      ? `<div class="sw-bars ${is27d ? "is-27d" : ""}">
           ${chartBars
             .map((it) => {
               const hPct = Math.max(8, Math.min(100, (it.val / 9) * 100));
+              const bCol = kpColor(it.val);
+              if (is27d) {
+                const dayFull = formatShortDayLabel(it.date, lang);
+                const isSel = this._selected27Idx === it.idx;
+                return `<div class="sw-bar-col ${isSel ? "is-sel" : ""}" data-bar-idx="${it.idx}" data-bar-label="${escapeHtml(`${dayFull} · ${it.val.toFixed(1)} Kp`)}" data-bar-col="${bCol}" title="${escapeHtml(`${dayFull}: Kp ${it.val.toFixed(1)}`)}">
+                  <div class="sw-bar-fill" style="height:${hPct}%;background:${bCol};"></div>
+                  <div class="sw-bar-lbl">${it.showLbl ? escapeHtml(it.lbl) : ""}</div>
+                </div>`;
+              }
               return `<div class="sw-bar-col" title="Kp ${it.val.toFixed(1)}">
-                <div class="sw-bar-fill" style="height:${hPct}%;background:${kpColor(it.val)};"></div>
+                <div class="sw-bar-fill" style="height:${hPct}%;background:${bCol};"></div>
                 <div class="sw-bar-lbl">${escapeHtml(it.lbl)}</div>
               </div>`;
             })
@@ -950,8 +1063,8 @@ class SpaceWeatherBaseGlassCard extends HTMLElement {
       </div>
       <div class="sw-chart-box">
         <div class="sw-chart-head">
-          <span>${escapeHtml(tr(lang, "stormProb"))}</span>
-          <div style="display:flex;gap:4px;">
+          ${chartHeadLeftHtml}
+          <div style="display:flex;gap:4px;flex-shrink:0;">
             <button class="sw-pill ${this._forecastHorizon === "24h" ? "active" : ""}" data-hz="24h" style="height:21px;font-size:10px;">${escapeHtml(tr(lang, "view24h"))}</button>
             <button class="sw-pill ${this._forecastHorizon === "27d" ? "active" : ""}" data-hz="27d" style="height:21px;font-size:10px;">${escapeHtml(tr(lang, "view27d"))}</button>
           </div>
@@ -1279,8 +1392,49 @@ class SpaceWeatherBaseGlassCard extends HTMLElement {
     this.shadowRoot.querySelectorAll("[data-hz]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
-        this._forecastHorizon = btn.getAttribute("data-hz");
-        this._render();
+        const nextHz = btn.getAttribute("data-hz");
+        if (this._forecastHorizon !== nextHz) {
+          this._forecastHorizon = nextHz;
+          this._selected27Idx = null;
+          this._render();
+        }
+      });
+    });
+    this.shadowRoot.querySelectorAll(".sw-chart-box").forEach((box) => {
+      const barsWrap = box.querySelector(".sw-bars.is-27d");
+      const readout = box.querySelector(".sw-hz-readout");
+      if (!barsWrap || !readout) return;
+      const dotEl = readout.querySelector(".sw-dot");
+      const txtEl = readout.querySelector(".sw-hz-text");
+      const cols = Array.from(barsWrap.querySelectorAll(".sw-bar-col[data-bar-idx]"));
+      const applyPreview = (idx) => {
+        const activeCol = idx != null ? cols.find((c) => Number(c.dataset.barIdx) === idx) : null;
+        cols.forEach((c) => c.classList.toggle("is-sel", c === activeCol));
+        if (activeCol && dotEl && txtEl) {
+          const c = activeCol.dataset.barCol || "#32d74b";
+          dotEl.style.color = c;
+          dotEl.style.background = c;
+          txtEl.textContent = activeCol.dataset.barLabel || "";
+        } else if (dotEl && txtEl) {
+          const defCol = readout.dataset.defaultCol || "#32d74b";
+          dotEl.style.color = defCol;
+          dotEl.style.background = defCol;
+          txtEl.textContent = readout.dataset.defaultText || "";
+        }
+      };
+      cols.forEach((colEl) => {
+        const idx = Number(colEl.dataset.barIdx);
+        colEl.addEventListener("pointerenter", (e) => {
+          if (e.pointerType === "mouse") applyPreview(idx);
+        });
+        colEl.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this._selected27Idx = this._selected27Idx === idx ? null : idx;
+          applyPreview(this._selected27Idx);
+        });
+      });
+      barsWrap.addEventListener("pointerleave", (e) => {
+        if (e.pointerType === "mouse") applyPreview(this._selected27Idx);
       });
     });
     this.shadowRoot.querySelectorAll("[data-sun-m]").forEach((btn) => {

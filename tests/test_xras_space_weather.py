@@ -165,6 +165,36 @@ class TestSpaceWeatherParserAndMath(unittest.TestCase):
         self.assertAlmostEqual(parser_mod.is_valid_number("2+") or 0.0, 2.33, places=2)
         self.assertEqual(parser_mod.kp_to_storm_level(7.2), "g3")
 
+    def test_forecast_27d_window_descending_xras_payload(self) -> None:
+        # Live XRAS kpfl_<id>.json returns 31 days in descending chronological order
+        # (future-most day at index 0, today at index -1).
+        from datetime import timedelta
+
+        base_day = datetime(2026, 11, 30, 14, 0)
+        desc_days = []
+        for offset in range(30, -1, -1):
+            d_str = (base_day + timedelta(days=offset)).strftime("%Y-%m-%d")
+            # Put a 7.00 spike on day +30 (outside 27d window) and 5.33 on day +4 (inside 27d window)
+            kp_str = "7.00" if offset == 30 else ("5.33" if offset == 4 else "2.00")
+            desc_days.append({"time": d_str, "f10": "110", "ap": "8", "max_kp": kp_str})
+
+        parsed = parser_mod.parse_kp_and_forecasts(
+            kp_3d_data=None,
+            kpf_3d_data=None,
+            kpfl_data={"error": "", "data": desc_days},
+            kp_month_data=None,
+            local_now=base_day,
+            is_ru=True,
+        )
+        self.assertEqual(parsed["forecast27_max_kp"], 5.33)
+        self.assertEqual(parsed["kp_forecast_today"], 2.0)
+
+        parsed["updated_at_iso"] = "2026-11-30T14:00:00+03:00"
+        hub = parser_mod.build_display_telemetry_payload(parsed, "Москва")
+        self.assertEqual(len(hub["forecast27_array"]), 27)
+        self.assertEqual(hub["forecast27_array"][0]["time"], "2026-11-30")
+        self.assertEqual(hub["forecast27_array"][-1]["time"], "2026-12-26")
+
     def test_midnight_null_guard_and_non_divisible_timezone_slots(self) -> None:
         kp_3d = {
             "error": "",
@@ -306,9 +336,12 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
         self.assertEqual(keys[2:], sorted(keys[2:]), "manifest.json keys after domain/name must be alphabetical")
         self.assertEqual(manifest["domain"], "xras_space_weather")
         self.assertEqual(manifest["requirements"], [])
-        self.assertEqual(manifest["version"], "4.1.3")
+        self.assertEqual(manifest["version"], "4.1.4")
         self.assertEqual(manifest["version"], const_mod.FRONTEND_CARD_VERSION)
-        self.assertIn(f"V{manifest['version']}", (ROOT_DIR / "badges" / "release.svg").read_text(encoding="utf-8"))
+        self.assertIn(
+            f"V{manifest['version'].upper()}",
+            (ROOT_DIR / "badges" / "release.svg").read_text(encoding="utf-8").upper(),
+        )
         self.assertTrue(1 <= len(manifest.get("categories", [])) <= 3)
 
         models_src = (COMP_DIR / "models.py").read_text(encoding="utf-8")
@@ -565,6 +598,10 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
         js_code = js_path.read_text(encoding="utf-8")
         self.assertNotIn("visionOS", js_code)
         self.assertNotIn("Origami", js_code)
+        self.assertIn(const_mod.FRONTEND_CARD_VERSION, js_code)
+        self.assertNotIn(".slice(0, 14)", js_code)
+        self.assertIn("extract27DayBars", js_code)
+        self.assertIn(".slice(0, 27)", js_code)
         for tag in (
             "space-weather-card",
             "space-weather-storms-card",
