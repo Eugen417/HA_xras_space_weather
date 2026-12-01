@@ -2,7 +2,7 @@
 
 <img src="custom_components/xras_space_weather/brand/icon@2x.png" alt="Space Weather IKI RAN" width="132" />
 
-# Space Weather IKI RAN `v4.1.4`
+# Space Weather IKI RAN `v4.2.0`
 
 [![Release](badges/release.svg)](https://github.com/Eugen417/HA_xras_space_weather/releases)
 [![Home Assistant](badges/home_assistant.svg)](https://www.home-assistant.io/)
@@ -37,8 +37,8 @@ Space weather integration for **Home Assistant (`2026.9+`)** using telemetry fro
 - **4 Resizable Dashboard Cards + Header Badge (`3–12` columns in HA Sections, 9 UI languages):**
   1. `custom:space-weather-card` — **All-in-One Card**: segmented tabs (*Storms / Solar / Aurora*), single-page layout, or compact strip.
   2. `custom:space-weather-storms-card` — **Magnetic Storms & Forecast**: 6 live `.mp4` backgrounds (`normal`, `g1`–`g5`), 3-hour Kp bars, storm probabilities, and `24h / 27d` toggle.
-  3. `custom:space-weather-solar-card` — **Solar Activity**: animated corona + 1-tap toggle to live **SDO/AIA `171 Å`** & **`HMI`** solar imagery, X-Ray flare class (`A/B/C/M/X`), `F10.7`, solar wind (`km/s`, `Bz`), and sunspots.
-  4. `custom:space-weather-aurora-card` — **Aurora Borealis**: animated aurora curtains, IKI oval map toggle, planetary `AI` index, and dark-sky indicator.
+  3. `custom:space-weather-solar-card` — **Solar Activity**: animated corona + 1-tap toggle to live **SDO/AIA `171 Å`** & **`HMI`** sunspot imagery, foreground **Clean Frame (`👁`)** & fullscreen **HD Lightbox (`⤢`, `1024×1024` with `1×/2×` zoom)**, X-Ray flare class (`A/B/C/M/X`), `F10.7`, solar wind (`km/s`, `Bz`), and sunspots.
+  4. `custom:space-weather-aurora-card` — **Aurora Borealis**: animated aurora curtains, IKI oval map toggle (with Clean Frame & fullscreen HD zoom), planetary `AI` index, and dark-sky indicator.
   5. `custom:space-weather-badge` — **Header Badge** (`Kp · Solar · Aurora`).
   - Three surface styles: **Frosted Glass** (`frosted`), **Dark Acrylic** (`tinted`), **Theme Default** (`theme`).
 - **Briefing Services & Blueprints:** built-in `get_briefing`, `announce_yandex_station`, and `refresh` actions plus blueprints for **Telegram Bot**, **VK Notify**, and **Smart Speakers / Yandex Station**.

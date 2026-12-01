@@ -74,6 +74,30 @@ def _convert_to_jpeg_sync(raw: bytes, fallback_ctype: str) -> tuple[bytes, str]:
         return raw, fallback_ctype
 
 
+def _derive_hd_media_url(clean_kind: str, preview_url: str) -> str:
+    """Map XRAS preview WebP URL to full-resolution original URL when available."""
+    if not preview_url or not preview_url.startswith(f"{URL_XRAS_HOST}/"):
+        return preview_url
+    if (
+        clean_kind in ("sun_corona", "sun_hmi")
+        and "/database/preview/sun_images/" in preview_url
+    ):
+        hd = preview_url.replace(
+            "/database/preview/sun_images/", "/database/sun_images/", 1
+        )
+        if hd.endswith(".webp"):
+            hd = f"{hd[:-5]}.jpg"
+        return hd
+    if clean_kind == "aurora_map" and "/database/preview/aurora/" in preview_url:
+        hd = preview_url.replace(
+            "/database/preview/aurora/", "/database/aurora/", 1
+        )
+        if hd.endswith(".webp"):
+            hd = f"{hd[:-5]}.png"
+        return hd
+    return preview_url
+
+
 class XrasMediaProxyView(HomeAssistantView):
     """Authenticated proxy for live IKI RAN solar corona & aurora oval previews.
 
@@ -87,11 +111,12 @@ class XrasMediaProxyView(HomeAssistantView):
 
     def __init__(self) -> None:
         """Initialize in-memory media cache."""
-        self._cache: dict[tuple[str, bool], tuple[float, bytes, str]] = {}
+        self._cache: dict[tuple[str, bool, bool], tuple[float, bytes, str]] = {}
 
     async def get(self, request: web.Request, kind: str) -> web.Response:
-        """Serve proxied XRAS preview image (WebP for Lovelace, JPEG when `.jpg` requested)."""
+        """Serve proxied XRAS image (WebP preview, on-demand `?hd=1`, or `.jpg` transcode)."""
         want_jpeg = kind.lower().endswith((".jpg", ".jpeg"))
+        want_hd = request.query.get("hd", "").lower() in ("1", "true", "yes")
         clean_kind = kind.split(".")[0]
         if clean_kind not in _ALLOWED_MEDIA_KINDS:
             return web.Response(status=404, text="Unknown media kind")
@@ -102,12 +127,12 @@ class XrasMediaProxyView(HomeAssistantView):
             return web.Response(status=503, text="Space Weather data not ready")
 
         media_urls: dict[str, str] = coordinator.data.get("media_urls") or {}
-        target_url = media_urls.get(clean_kind, "")
-        if not target_url or not target_url.startswith(f"{URL_XRAS_HOST}/"):
+        preview_url = media_urls.get(clean_kind, "")
+        if not preview_url or not preview_url.startswith(f"{URL_XRAS_HOST}/"):
             return web.Response(status=404, text="Media URL unavailable")
 
         now = time.monotonic()
-        cache_key = (target_url, want_jpeg)
+        cache_key = (preview_url, want_jpeg, want_hd)
         cached = self._cache.get(cache_key)
         if cached and (now - cached[0]) < _MEDIA_CACHE_TTL_SECONDS:
             return web.Response(
@@ -116,22 +141,37 @@ class XrasMediaProxyView(HomeAssistantView):
                 headers={"Cache-Control": "private, max-age=300"},
             )
 
+        candidates: list[str] = []
+        if want_hd:
+            hd_url = _derive_hd_media_url(clean_kind, preview_url)
+            if hd_url and hd_url.startswith(f"{URL_XRAS_HOST}/"):
+                candidates.append(hd_url)
+        if preview_url not in candidates:
+            candidates.append(preview_url)
+
         session = async_get_clientsession(hass)
-        try:
-            async with session.get(
-                target_url,
-                headers={"User-Agent": USER_AGENT},
-                timeout=12,
-            ) as resp:
-                if resp.status != 200:
-                    return web.Response(status=502, text="Upstream media unavailable")
-                raw = await resp.read()
-                if not raw or len(raw) > 5 * 1024 * 1024:
-                    return web.Response(status=502, text="Invalid upstream payload")
-                ctype = resp.headers.get("Content-Type", "image/webp").split(";")[0]
-        except Exception as err:  # noqa: BLE001
-            _LOGGER.debug("Failed to proxy XRAS media %s: %s", clean_kind, err)
-            return web.Response(status=502, text="Upstream fetch error")
+        raw: bytes | None = None
+        ctype = "image/webp"
+        for target_url in candidates:
+            try:
+                async with session.get(
+                    target_url,
+                    headers={"User-Agent": USER_AGENT},
+                    timeout=14,
+                ) as resp:
+                    if resp.status != 200:
+                        continue
+                    body = await resp.read()
+                    if not body or len(body) > 6 * 1024 * 1024:
+                        continue
+                    raw = body
+                    ctype = resp.headers.get("Content-Type", "image/webp").split(";")[0]
+                    break
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Failed to proxy XRAS media %s (%s): %s", clean_kind, target_url, err)
+
+        if raw is None:
+            return web.Response(status=502, text="Upstream media unavailable")
 
         if want_jpeg and ctype != "image/jpeg":
             raw, ctype = await hass.async_add_executor_job(
@@ -139,7 +179,7 @@ class XrasMediaProxyView(HomeAssistantView):
             )
 
         # Keep cache bounded
-        if len(self._cache) >= 16:
+        if len(self._cache) >= 24:
             oldest_key = min(self._cache, key=lambda k: self._cache[k][0])
             self._cache.pop(oldest_key, None)
         self._cache[cache_key] = (now, raw, ctype)

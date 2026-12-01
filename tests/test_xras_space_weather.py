@@ -336,7 +336,7 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
         self.assertEqual(keys[2:], sorted(keys[2:]), "manifest.json keys after domain/name must be alphabetical")
         self.assertEqual(manifest["domain"], "xras_space_weather")
         self.assertEqual(manifest["requirements"], [])
-        self.assertEqual(manifest["version"], "4.1.4")
+        self.assertEqual(manifest["version"], "4.2.0")
         self.assertEqual(manifest["version"], const_mod.FRONTEND_CARD_VERSION)
         self.assertIn(
             f"V{manifest['version'].upper()}",
@@ -530,6 +530,29 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
         self.assertIs(views_m._resolve_coordinator(fake_hass, "entry_murmansk"), fake_coord)
         self.assertIs(views_m._resolve_coordinator(fake_hass, require_ovation=True), fake_coord)
 
+        # On-demand HD URL derivation (Issue #6)
+        self.assertEqual(
+            views_m._derive_hd_media_url(
+                "sun_corona",
+                "https://xras.ru/database/preview/sun_images/2026/aia171/202612/20261201_162646_aia171.webp",
+            ),
+            "https://xras.ru/database/sun_images/2026/aia171/202612/20261201_162646_aia171.jpg",
+        )
+        self.assertEqual(
+            views_m._derive_hd_media_url(
+                "sun_hmi",
+                "https://xras.ru/database/preview/sun_images/2026/hmiigr/202612/20261201_155238_hmiigr.webp",
+            ),
+            "https://xras.ru/database/sun_images/2026/hmiigr/202612/20261201_155238_hmiigr.jpg",
+        )
+        self.assertEqual(
+            views_m._derive_hd_media_url(
+                "aurora_map",
+                "https://xras.ru/database/preview/aurora/2026/12/01/N/20261201_1745_aurora.webp",
+            ),
+            "https://xras.ru/database/aurora/2026/12/01/N/20261201_1745_aurora.png",
+        )
+
     def test_sensor_and_binary_sensor_platform_import_and_key_coverage(self) -> None:
         # Ensure sensor.py and binary_sensor.py never reference missing HA UnitOfSpeed attributes
         sensor_src = (COMP_DIR / "sensor.py").read_text(encoding="utf-8")
@@ -596,12 +619,33 @@ class TestManifestsTranslationsAndHygiene(unittest.TestCase):
         js_path = COMP_DIR / "frontend" / "space-weather-cards.js"
         self.assertTrue(js_path.is_file())
         js_code = js_path.read_text(encoding="utf-8")
-        self.assertNotIn("visionOS", js_code)
-        self.assertNotIn("Origami", js_code)
+        self.assertNotIn("visionos", js_code.lower())
+        self.assertNotIn("origami", js_code.lower())
+        self.assertNotIn("console.", js_code)
         self.assertIn(const_mod.FRONTEND_CARD_VERSION, js_code)
         self.assertNotIn(".slice(0, 14)", js_code)
         self.assertIn("extract27DayBars", js_code)
         self.assertIn(".slice(0, 27)", js_code)
+        self.assertIn("adoptedStyleSheets", js_code)
+        self.assertIn("dialog-space-weather-media", js_code)
+
+        # Verify 100% key parity across all 9 frontend I18N language packs
+        import re as _re
+
+        i18n_block = js_code[js_code.index("const I18N = {") : js_code.index("function resolveLang")]
+        lang_headers = list(_re.finditer(r'\n  (?:"([a-zA-Z-]+)"|([a-z]+)):\s*\{', i18n_block))
+        self.assertEqual(len(lang_headers), 9)
+        key_sets: dict[str, set[str]] = {}
+        for idx, m in enumerate(lang_headers):
+            lg = m.group(1) or m.group(2)
+            start = m.end()
+            end = lang_headers[idx + 1].start() if idx + 1 < len(lang_headers) else len(i18n_block)
+            chunk = i18n_block[start:end]
+            key_sets[lg] = set(_re.findall(r"\n    ([a-zA-Z0-9_]+):", chunk))
+        base_keys = key_sets["en"]
+        self.assertGreaterEqual(len(base_keys), 88)
+        for lg, ks in key_sets.items():
+            self.assertEqual(ks, base_keys, f"Frontend I18N key mismatch in {lg}: {ks ^ base_keys}")
         for tag in (
             "space-weather-card",
             "space-weather-storms-card",

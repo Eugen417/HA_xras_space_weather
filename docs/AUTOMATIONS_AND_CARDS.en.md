@@ -1,4 +1,4 @@
-# Cards, Geolocation & Automations Guide (`v4.1.4`)
+# Cards, Geolocation & Automations Guide (`v4.2.0`)
 
 **🇷🇺 [Русская версия](AUTOMATIONS_AND_CARDS.md)** | **🇬🇧 English**
 
@@ -10,8 +10,8 @@ The bundled frontend module automatically registers **4 resizable Lovelace cards
 
 1. **`custom:space-weather-card` (`Space Weather: All-in-One`)** — combines magnetic storms, solar activity, and local aurora into a single card with 3 layout modes (`Segmented Tabs`, `Full Showcase`, `Compact Strip`) and automatic live background switching per tab.
 2. **`custom:space-weather-storms-card` (`Space Weather: Magnetic Storms`)** — 6 live `.mp4` geomagnetic backgrounds (`normal.mp4`, `g1.mp4`–`g5.mp4`), 3-hour Kp bars, storm probability distribution, and a `24 Hours / 27 Days` forecast toggle.
-3. **`custom:space-weather-solar-card` (`Space Weather: Solar Activity`)** — live animated solar plasma corona + 1-tap toggle to live **SDO/AIA `171 Å`** and **`HMI`** solar imagery via authenticated HA proxy, X-Ray flare class (`A/B/C/M/X`), `F10.7` radio flux, solar wind (`km/s`, `Bz` nT), sunspot count, and recent flares.
-4. **`custom:space-weather-aurora-card` (`Space Weather: Aurora Borealis`)** — animated aurora curtains, local aurora oval probability (`%`) for custom coordinates, astronomical `dark_sky` / solar elevation badge, planetary `AI` index, and live oval map toggle.
+3. **`custom:space-weather-solar-card` (`Space Weather: Solar Activity`)** — live animated solar plasma corona + 1-tap toggle to live **SDO/AIA `171 Å`** and **`HMI`** sunspot imagery via authenticated HA proxy, foreground **Clean Frame (`👁`)** & Top-Layer fullscreen **HD Lightbox (`⤢`, `1024×1024` with `1×/2×` zoom & pan)**, X-Ray flare class (`A/B/C/M/X`), `F10.7` radio flux, solar wind (`km/s`, `Bz` nT), sunspot count, and recent flares.
+4. **`custom:space-weather-aurora-card` (`Space Weather: Aurora Borealis`)** — animated aurora curtains, local aurora oval probability (`%`) for custom coordinates, astronomical `dark_sky` / solar elevation badge, planetary `AI` index, and live oval map toggle with Clean Frame & HD Lightbox.
 5. **`custom:space-weather-badge` (`Space Weather: Header Badge`)** — compact header pill (`Kp · Solar · Aurora`, `Kp`, `Aurora %`, or `Solar X-Ray`).
 
 <p align="center">
