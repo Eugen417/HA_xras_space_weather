@@ -1,5 +1,5 @@
 /**
- * Space Weather IKI RAN — Lovelace Cards, Media Lightbox & Header Badge v4.2.0-beta.1
+ * Space Weather IKI RAN — Lovelace Cards, Media Lightbox & Header Badge v4.2.0
  *
  * Registers 4 resizable Lovelace cards + 1 header badge + 1 Top-Layer HD media dialog:
  *   1. custom:space-weather-card         (All-in-One Card)
@@ -10,7 +10,7 @@
  *   6. dialog-space-weather-media        (Top-Layer HD Viewer for 171Å / HMI / Aurora Oval)
  */
 
-const SUITE_VERSION = "4.2.0-beta.1";
+const SUITE_VERSION = "4.2.0";
 const BADGE_THROTTLE_MS = 1200;
 const MEDIA_BLOB_CACHE = new Map();
 const MEDIA_INFLIGHT = new Map();

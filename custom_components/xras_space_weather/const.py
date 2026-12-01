@@ -7,7 +7,7 @@ from homeassistant.const import Platform
 DOMAIN = "xras_space_weather"
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
 
-FRONTEND_CARD_VERSION = "4.2.0-beta.1"
+FRONTEND_CARD_VERSION = "4.2.0"
 FRONTEND_STATIC_URL_BASE = "/api/xras_space_weather/static"
 FRONTEND_JS_URL = f"{FRONTEND_STATIC_URL_BASE}/space-weather-cards.js"
 LEGACY_STATIC_URL_BASE = "/api/xras_sw_static"
