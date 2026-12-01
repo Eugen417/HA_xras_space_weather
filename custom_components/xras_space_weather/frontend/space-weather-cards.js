@@ -1,31 +1,57 @@
 /**
- * Space Weather IKI RAN — Lovelace Cards & Header Badge v4.1.4
+ * Space Weather IKI RAN — Lovelace Cards, Media Lightbox & Header Badge v4.2.0-beta.1
  *
- * Registers 4 resizable Lovelace cards + 1 header badge:
+ * Registers 4 resizable Lovelace cards + 1 header badge + 1 Top-Layer HD media dialog:
  *   1. custom:space-weather-card         (All-in-One Card)
  *   2. custom:space-weather-storms-card  (Magnetic Storms & Kp Forecast)
  *   3. custom:space-weather-solar-card   (Solar Activity, Flares & Wind)
  *   4. custom:space-weather-aurora-card  (Aurora Borealis & Custom Location)
  *   5. custom:space-weather-badge        (Compact Header Badge)
+ *   6. dialog-space-weather-media        (Top-Layer HD Viewer for 171Å / HMI / Aurora Oval)
  */
 
-console.info(
-  "%c 🌌 SPACE-WEATHER-SUITE %c v4.1.4 ",
-  "color:#fff;background:#151824;font-weight:700;padding:2px 6px;border-radius:4px 0 0 4px;",
-  "color:#111;background:#38ef7d;font-weight:700;padding:2px 6px;border-radius:0 4px 4px 0;"
-);
-
+const SUITE_VERSION = "4.2.0-beta.1";
+const BADGE_THROTTLE_MS = 1200;
 const MEDIA_BLOB_CACHE = new Map();
 const MEDIA_INFLIGHT = new Map();
 const AURORA_POINT_CACHE = new Map();
 const STATIC_MEDIA_BASE = "/api/xras_space_weather/static/media";
+let LAST_DISCOVERED_KP = { entityId: "", slug: "" };
 
 function escapeHtml(val) {
   return String(val ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function createConstructableSheet(cssText) {
+  try {
+    if (typeof CSSStyleSheet !== "undefined" && "replaceSync" in CSSStyleSheet.prototype) {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(cssText);
+      return sheet;
+    }
+  } catch (_e) {}
+  return null;
+}
+
+function adoptStyles(shadowRoot, sheetInstance, cssText) {
+  if (!shadowRoot) return;
+  if (sheetInstance && "adoptedStyleSheets" in shadowRoot) {
+    if (!shadowRoot.adoptedStyleSheets.includes(sheetInstance)) {
+      shadowRoot.adoptedStyleSheets = [sheetInstance];
+    }
+    return;
+  }
+  if (!shadowRoot.querySelector("style[data-sw-sheet]")) {
+    const st = document.createElement("style");
+    st.setAttribute("data-sw-sheet", "1");
+    st.textContent = cssText;
+    shadowRoot.prepend(st);
+  }
 }
 
 async function fetchAuthBlobUrl(hass, path) {
@@ -45,7 +71,7 @@ async function fetchAuthBlobUrl(hass, path) {
       if (!blob || !blob.size) return "";
       const url = URL.createObjectURL(blob);
       MEDIA_BLOB_CACHE.set(key, url);
-      while (MEDIA_BLOB_CACHE.size > 24) {
+      while (MEDIA_BLOB_CACHE.size > 32) {
         const oldest = MEDIA_BLOB_CACHE.keys().next().value;
         const oldUrl = MEDIA_BLOB_CACHE.get(oldest);
         MEDIA_BLOB_CACHE.delete(oldest);
@@ -168,7 +194,17 @@ const I18N = {
     edLang: "Язык карточки",
     edLiveBg: "Живой анимированный / видео фон",
     edFolded: "Сворачивать при открытии",
-    edBadgeMode: "Режим мини-бейджа"
+    edBadgeMode: "Режим мини-бейджа",
+    peekClean: "Чистый кадр (скрыть плашки)",
+    peekMetrics: "К данным",
+    openHd: "На весь экран (HD)",
+    media171Title: "Корона Солнца · SDO/AIA 171 Å",
+    mediaHmiTitle: "Солнечные пятна · SDO/HMI",
+    mediaAuroraTitle: "Авроральный овал · ИКИ РАН",
+    mediaLoading: "Загрузка HD-снимка…",
+    mediaUnavailable: "Снимок временно недоступен",
+    zoomToggle: "Масштаб 1× / 2×",
+    closeViewer: "Закрыть просмотр"
   },
   en: {
     nativeName: "English",
@@ -248,15 +284,648 @@ const I18N = {
     edLang: "Card language",
     edLiveBg: "Enable live animated / video background",
     edFolded: "Start collapsed",
-    edBadgeMode: "Badge metric mode"
+    edBadgeMode: "Badge metric mode",
+    peekClean: "Clean frame (hide overlays)",
+    peekMetrics: "Back to data",
+    openHd: "Fullscreen HD",
+    media171Title: "Solar Corona · SDO/AIA 171 Å",
+    mediaHmiTitle: "Sunspots · SDO/HMI",
+    mediaAuroraTitle: "Aurora Oval · IKI RAN",
+    mediaLoading: "Loading HD image…",
+    mediaUnavailable: "Image temporarily unavailable",
+    zoomToggle: "Zoom 1× / 2×",
+    closeViewer: "Close viewer"
   },
-  uk: { nativeName: "Українська", secSummary: "Зведення", secStorms: "Бурі", secSolar: "Сонце", secAurora: "Сяйво", calm: "Спокійно (G0)", unsettled: "Збурення (Kp 4)", g1: "Слабка буря (G1)", g2: "Помірна буря (G2)", g3: "Сильна буря (G3)", g4: "Дуже сильна (G4)", g5: "Екстремальна (G5)", now: "Зараз", todayMax: "Макс. сьогодні", tomorrow: "Завтра", stormProb: "Ймовірність бурі", solarWind: "Сонячний вітер", auroraZenith: "Полярне сяйво", darkSkyYes: "Темне небо · видно" },
-  de: { nativeName: "Deutsch", secSummary: "Übersicht", secStorms: "Stürme", secSolar: "Sonne", secAurora: "Polarlicht", calm: "Ruhig (G0)", unsettled: "Unruhig (Kp 4)", g1: "Schwacher Sturm (G1)", g2: "Mäßiger Sturm (G2)", g3: "Starker Sturm (G3)", g4: "Schwerer Sturm (G4)", g5: "Extremer Sturm (G5)", now: "Jetzt", todayMax: "Max. heute", tomorrow: "Morgen", stormProb: "Sturmwahrscheinlichkeit", solarWind: "Sonnenwind", auroraZenith: "Polarlicht Zenit", darkSkyYes: "Dunkler Himmel · sichtbar" },
-  fr: { nativeName: "Français", secSummary: "Résumé", secStorms: "Tempêtes", secSolar: "Soleil", secAurora: "Aurores", calm: "Calme (G0)", unsettled: "Agité (Kp 4)", g1: "Tempête mineure (G1)", g2: "Modérée (G2)", g3: "Forte (G3)", g4: "Sévère (G4)", g5: "Extrême (G5)", now: "Maintenant", todayMax: "Max. aujourd'hui", tomorrow: "Demain", stormProb: "Probabilité d'orage", solarWind: "Vent solaire", auroraZenith: "Aurore au zénith", darkSkyYes: "Ciel sombre · visible" },
-  es: { nativeName: "Español", secSummary: "Resumen", secStorms: "Tormentas", secSolar: "Sol", secAurora: "Auroras", calm: "Calma (G0)", unsettled: "Inestable (Kp 4)", g1: "Tormenta menor (G1)", g2: "Moderada (G2)", g3: "Fuerte (G3)", g4: "Severa (G4)", g5: "Extrema (G5)", now: "Ahora", todayMax: "Máx. hoy", tomorrow: "Mañana", stormProb: "Probabilidad de tormenta", solarWind: "Viento solar", auroraZenith: "Aurora cenital", darkSkyYes: "Cielo oscuro · visible" },
-  it: { nativeName: "Italiano", secSummary: "Riepilogo", secStorms: "Tempeste", secSolar: "Sole", secAurora: "Aurore", calm: "Calmo (G0)", unsettled: "Instabile (Kp 4)", g1: "Tempesta minore (G1)", g2: "Moderata (G2)", g3: "Forte (G3)", g4: "Severa (G4)", g5: "Estrema (G5)", now: "Ora", todayMax: "Max oggi", tomorrow: "Domani", stormProb: "Probabilità tempesta", solarWind: "Vento solare", auroraZenith: "Aurora allo zenit", darkSkyYes: "Cielo buio · visibile" },
-  pl: { nativeName: "Polski", secSummary: "Podsumowanie", secStorms: "Burze", secSolar: "Słońce", secAurora: "Zorza", calm: "Spokojnie (G0)", unsettled: "Zaburzenia (Kp 4)", g1: "Słaba burza (G1)", g2: "Umiarkowana (G2)", g3: "Silna (G3)", g4: "Bardzo silna (G4)", g5: "Ekstremalna (G5)", now: "Teraz", todayMax: "Maks. dziś", tomorrow: "Jutro", stormProb: "Prawdopodobieństwo burzy", solarWind: "Wiatr słoneczny", auroraZenith: "Zorza w zenicie", darkSkyYes: "Ciemne niebo · widoczna" },
-  "zh-Hans": { nativeName: "简体中文", secSummary: "概览", secStorms: "磁暴", secSolar: "太阳", secAurora: "极光", calm: "平静 (G0)", unsettled: "扰动 (Kp 4)", g1: "弱磁暴 (G1)", g2: "中等磁暴 (G2)", g3: "强磁暴 (G3)", g4: "严重磁暴 (G4)", g5: "极强磁暴 (G5)", now: "当前", todayMax: "今日峰值", tomorrow: "明日", stormProb: "磁暴概率", solarWind: "太阳风", auroraZenith: "天顶极光", darkSkyYes: "夜空晴暗 · 可见" }
+  uk: {
+    nativeName: "Українська",
+    cardAll: "Космічна погода: Універсальна",
+    descAll: "Зведена картка магнітних бур, сонячної активності та полярних сяйв",
+    cardStorms: "Космічна погода: Магнітні бурі",
+    descStorms: "Живий відео-фон G1–G5, 3-годинний індекс Kp і прогноз бур на 3/27 днів",
+    cardSolar: "Космічна погода: Сонячна активність",
+    descSolar: "Корона Сонця 171Å / HMI, клас спалахів, сонячний вітер Bz та плями",
+    cardAurora: "Космічна погода: Полярне сяйво",
+    descAurora: "Анімоване сяйво, ймовірність для будь-якого населеного пункту і контроль темряви неба",
+    badgeName: "Космічна погода: Міні-бейдж",
+    badgeDesc: "Компактна пігулка Kp, спалахів і сяйв у шапку дашборда",
+    secSummary: "Зведення",
+    secStorms: "Бурі",
+    secSolar: "Сонце",
+    secAurora: "Сяйво",
+    calm: "Спокійно (G0)",
+    unsettled: "Збурення (Kp 4)",
+    g1: "Слабка буря (G1)",
+    g2: "Помірна буря (G2)",
+    g3: "Сильна буря (G3)",
+    g4: "Дуже сильна (G4)",
+    g5: "Екстремальна (G5)",
+    now: "Зараз",
+    todayMax: "Макс. сьогодні",
+    tomorrow: "Завтра",
+    max24h: "Пік 24г",
+    stormProb: "Ймовірність бурі",
+    probCalm: "Спокійно",
+    probDisturb: "Збур.",
+    probStorm: "Буря",
+    view24h: "24 години",
+    view27d: "27 днів",
+    peak27: "пік",
+    xrayClass: "Рентген",
+    radioF10: "Потік F10.7",
+    solarWind: "Сонячний вітер",
+    fieldBz: "Поле Bz",
+    sunspots: "Плями",
+    groupsUnit: "обл.",
+    recentFlares: "Останні спалахи",
+    noFlares: "Сильних спалахів за добу немає",
+    auroraZenith: "Полярне сяйво",
+    auroraIndex: "Планетарний індекс AI",
+    darkSkyYes: "Темне небо · видно",
+    darkSkyNo: "Світло ({0}°)",
+    sunViewAnim: "Плазма",
+    sunView171: "171 Å",
+    sunViewHmi: "HMI",
+    auroraViewAnim: "Аврора",
+    auroraViewMap: "Овал ІКД",
+    refresh: "Оновити дані",
+    fold: "Згорнути / розгорнути",
+    locDefault: "Локація",
+    kmPerSec: "км/с",
+    nTesla: "нТл",
+    sfuUnit: "сфу",
+    edDevice: "Базовий сенсор Kp (автовибір, якщо порожньо)",
+    edTitle: "Власний заголовок картки (необов'язково)",
+    edCity: "Назва населеного пункту (необов'язково)",
+    edLocSource: "Джерело координат для полярного сяйва",
+    edLocIntegration: "З налаштувань інтеграції",
+    edLocHaHome: "Системний дім Home Assistant",
+    edLocEntity: "Сутність з координатами (person / zone)",
+    edLocCustom: "Точка на карті",
+    edLocEntityPick: "Сутність геопозиції",
+    edLocMap: "Точка населеного пункту на карті",
+    edSurface: "Стиль підкладки",
+    edSurfFrosted: "Матове скло",
+    edSurfTinted: "Темний акрил",
+    edSurfTheme: "Системна тема",
+    edLayout: "Режим компонування",
+    edLayTabs: "Вкладки (компактно)",
+    edLayShowcase: "Вітрина (все на одному екрані)",
+    edLayCompact: "Міні-плашка",
+    edLang: "Мова картки",
+    edLiveBg: "Живий анімований / відео фон",
+    edFolded: "Згортати під час відкриття",
+    edBadgeMode: "Режим міні-бейджа",
+    peekClean: "Чистий кадр (сховати плашки)",
+    peekMetrics: "До даних",
+    openHd: "На весь екран (HD)",
+    media171Title: "Корона Сонця · SDO/AIA 171 Å",
+    mediaHmiTitle: "Сонячні плями · SDO/HMI",
+    mediaAuroraTitle: "Авроральний овал · ІКД РАН",
+    mediaLoading: "Завантаження HD-знімка…",
+    mediaUnavailable: "Знімок тимчасово недоступний",
+    zoomToggle: "Масштаб 1× / 2×",
+    closeViewer: "Закрити перегляд"
+  },
+  de: {
+    nativeName: "Deutsch",
+    cardAll: "Weltraumwetter: Komplett",
+    descAll: "Kombinierte Karte für Magnetstürme, Sonnenaktivität & Polarlicht",
+    cardStorms: "Weltraumwetter: Magnetstürme",
+    descStorms: "Live G1–G5 Videohintergrund, 3h-Kp-Balken & 3/27-Tage-Prognose",
+    cardSolar: "Weltraumwetter: Sonnenaktivität",
+    descSolar: "171Å / HMI Sonnenkorona, Röntgenklasse, Bz-Sonnenwind & Sonnenflecken",
+    cardAurora: "Weltraumwetter: Polarlicht",
+    descAurora: "Animiertes Polarlicht, Wahrscheinlichkeit für jeden Ort & Nachthimmel-Check",
+    badgeName: "Weltraumwetter: Header-Badge",
+    badgeDesc: "Kompakte Kp-, Röntgen- & Polarlicht-Pille für Dashboard-Kopfzeilen",
+    secSummary: "Übersicht",
+    secStorms: "Stürme",
+    secSolar: "Sonne",
+    secAurora: "Polarlicht",
+    calm: "Ruhig (G0)",
+    unsettled: "Unruhig (Kp 4)",
+    g1: "Schwacher Sturm (G1)",
+    g2: "Mäßiger Sturm (G2)",
+    g3: "Starker Sturm (G3)",
+    g4: "Schwerer Sturm (G4)",
+    g5: "Extremer Sturm (G5)",
+    now: "Jetzt",
+    todayMax: "Max. heute",
+    tomorrow: "Morgen",
+    max24h: "24h-Spitze",
+    stormProb: "Sturmwahrscheinlichkeit",
+    probCalm: "Ruhig",
+    probDisturb: "Unruhig",
+    probStorm: "Sturm",
+    view24h: "24 Std.",
+    view27d: "27 Tage",
+    peak27: "Max.",
+    xrayClass: "Röntgen",
+    radioF10: "F10.7-Fluss",
+    solarWind: "Sonnenwind",
+    fieldBz: "IMF Bz",
+    sunspots: "Flecken",
+    groupsUnit: "Reg.",
+    recentFlares: "Letzte Sonneneruptionen",
+    noFlares: "Keine starken Eruptionen in 24h",
+    auroraZenith: "Polarlicht Zenit",
+    auroraIndex: "Planetarer AI-Index",
+    darkSkyYes: "Dunkler Himmel · sichtbar",
+    darkSkyNo: "Taghell ({0}°)",
+    sunViewAnim: "Korona",
+    sunView171: "171 Å",
+    sunViewHmi: "HMI",
+    auroraViewAnim: "Aurora",
+    auroraViewMap: "Oval-Karte",
+    refresh: "Daten aktualisieren",
+    fold: "Ein- / ausklappen",
+    locDefault: "Standort",
+    kmPerSec: "km/s",
+    nTesla: "nT",
+    sfuUnit: "sfu",
+    edDevice: "Kp-Quellsensor (automatisch, falls leer)",
+    edTitle: "Eigener Kartentitel (optional)",
+    edCity: "Eigener Ortsname (optional)",
+    edLocSource: "Standortquelle für Polarlicht",
+    edLocIntegration: "Standort der Integration",
+    edLocHaHome: "Home Assistant Zuhause",
+    edLocEntity: "Standort-Entität (person / zone)",
+    edLocCustom: "Punkt auf der Karte",
+    edLocEntityPick: "Standort-Entität",
+    edLocMap: "Ort auf der Karte wählen",
+    edSurface: "Oberflächenstil",
+    edSurfFrosted: "Milchglas",
+    edSurfTinted: "Dunkles Acryl",
+    edSurfTheme: "System-Theme",
+    edLayout: "Kartenlayout",
+    edLayTabs: "Tabs (kompakt)",
+    edLayShowcase: "Vollansicht (eine Seite)",
+    edLayCompact: "Kompaktleiste",
+    edLang: "Kartensprache",
+    edLiveBg: "Animierter / Video-Hintergrund",
+    edFolded: "Eingeklappt starten",
+    edBadgeMode: "Badge-Modus",
+    peekClean: "Reines Bild (Overlays ausblenden)",
+    peekMetrics: "Zu den Daten",
+    openHd: "Vollbild (HD)",
+    media171Title: "Sonnenkorona · SDO/AIA 171 Å",
+    mediaHmiTitle: "Sonnenflecken · SDO/HMI",
+    mediaAuroraTitle: "Polarlicht-Oval · IKI RAN",
+    mediaLoading: "HD-Bild wird geladen…",
+    mediaUnavailable: "Bild vorübergehend nicht verfügbar",
+    zoomToggle: "Zoom 1× / 2×",
+    closeViewer: "Ansicht schließen"
+  },
+  fr: {
+    nativeName: "Français",
+    cardAll: "Météo spatiale : Tout-en-un",
+    descAll: "Carte combinée pour orages magnétiques, activité solaire et aurores",
+    cardStorms: "Météo spatiale : Orages magnétiques",
+    descStorms: "Fond vidéo G1–G5, barres Kp 3h et prévisions à 3/27 jours",
+    cardSolar: "Météo spatiale : Activité solaire",
+    descSolar: "Couronne 171Å / HMI, classe RX, vent solaire Bz et taches actives",
+    cardAurora: "Météo spatiale : Aurores boréales",
+    descAurora: "Rideau d'aurore animé, probabilité locale et contrôle du ciel nocturne",
+    badgeName: "Météo spatiale : Badge",
+    badgeDesc: "Pilule compacte Kp, éruptions et aurores pour l'en-tête",
+    secSummary: "Résumé",
+    secStorms: "Tempêtes",
+    secSolar: "Soleil",
+    secAurora: "Aurores",
+    calm: "Calme (G0)",
+    unsettled: "Agité (Kp 4)",
+    g1: "Tempête mineure (G1)",
+    g2: "Modérée (G2)",
+    g3: "Forte (G3)",
+    g4: "Sévère (G4)",
+    g5: "Extrême (G5)",
+    now: "Maintenant",
+    todayMax: "Max. aujourd'hui",
+    tomorrow: "Demain",
+    max24h: "Pic 24h",
+    stormProb: "Probabilité d'orage",
+    probCalm: "Calme",
+    probDisturb: "Agité",
+    probStorm: "Orage",
+    view24h: "24 heures",
+    view27d: "27 jours",
+    peak27: "max",
+    xrayClass: "Rayons X",
+    radioF10: "Flux F10.7",
+    solarWind: "Vent solaire",
+    fieldBz: "Champ Bz",
+    sunspots: "Taches",
+    groupsUnit: "rég.",
+    recentFlares: "Éruptions récentes",
+    noFlares: "Aucune forte éruption en 24h",
+    auroraZenith: "Aurore au zénith",
+    auroraIndex: "Indice planétaire AI",
+    darkSkyYes: "Ciel sombre · visible",
+    darkSkyNo: "Jour ({0}°)",
+    sunViewAnim: "Couronne",
+    sunView171: "171 Å",
+    sunViewHmi: "HMI",
+    auroraViewAnim: "Aurore",
+    auroraViewMap: "Carte ovale",
+    refresh: "Actualiser",
+    fold: "Plier / déplier",
+    locDefault: "Lieu",
+    kmPerSec: "km/s",
+    nTesla: "nT",
+    sfuUnit: "sfu",
+    edDevice: "Entité Kp source (auto si vide)",
+    edTitle: "Titre personnalisé (optionnel)",
+    edCity: "Nom de localité personnalisé (optionnel)",
+    edLocSource: "Source de coordonnées pour l'aurore",
+    edLocIntegration: "Emplacement de l'intégration",
+    edLocHaHome: "Domicile Home Assistant",
+    edLocEntity: "Entité de localisation (person / zone)",
+    edLocCustom: "Point sur la carte",
+    edLocEntityPick: "Entité de localisation",
+    edLocMap: "Choisir votre localité sur la carte",
+    edSurface: "Style de surface",
+    edSurfFrosted: "Verre dépoli",
+    edSurfTinted: "Acrylique sombre",
+    edSurfTheme: "Thème système",
+    edLayout: "Disposition",
+    edLayTabs: "Onglets",
+    edLayShowcase: "Vitrine complète",
+    edLayCompact: "Bandeau compact",
+    edLang: "Langue de la carte",
+    edLiveBg: "Fond animé / vidéo en direct",
+    edFolded: "Démarrer replié",
+    edBadgeMode: "Mode du badge",
+    peekClean: "Vue nette (masquer les tuiles)",
+    peekMetrics: "Aux données",
+    openHd: "Plein écran (HD)",
+    media171Title: "Couronne solaire · SDO/AIA 171 Å",
+    mediaHmiTitle: "Taches solaires · SDO/HMI",
+    mediaAuroraTitle: "Ovale auroral · IKI RAN",
+    mediaLoading: "Chargement de l'image HD…",
+    mediaUnavailable: "Image temporairement indisponible",
+    zoomToggle: "Zoom 1× / 2×",
+    closeViewer: "Fermer l'aperçu"
+  },
+  es: {
+    nativeName: "Español",
+    cardAll: "Clima espacial: Todo en uno",
+    descAll: "Tarjeta combinada de tormentas magnéticas, actividad solar y auroras",
+    cardStorms: "Clima espacial: Tormentas magnéticas",
+    descStorms: "Fondo de vídeo G1–G5, barras Kp 3h y pronóstico de 3/27 días",
+    cardSolar: "Clima espacial: Actividad solar",
+    descSolar: "Corona 171Å / HMI, clase de rayos X, viento solar Bz y manchas",
+    cardAurora: "Clima espacial: Aurora boreal",
+    descAurora: "Cortina de aurora animada, probabilidad local y control de cielo oscuro",
+    badgeName: "Clima espacial: Insignia",
+    badgeDesc: "Píldora compacta de Kp, llamaradas y auroras para el encabezado",
+    secSummary: "Resumen",
+    secStorms: "Tormentas",
+    secSolar: "Sol",
+    secAurora: "Auroras",
+    calm: "Calma (G0)",
+    unsettled: "Inestable (Kp 4)",
+    g1: "Tormenta menor (G1)",
+    g2: "Moderada (G2)",
+    g3: "Fuerte (G3)",
+    g4: "Severa (G4)",
+    g5: "Extrema (G5)",
+    now: "Ahora",
+    todayMax: "Máx. hoy",
+    tomorrow: "Mañana",
+    max24h: "Pico 24h",
+    stormProb: "Probabilidad de tormenta",
+    probCalm: "Calma",
+    probDisturb: "Inest.",
+    probStorm: "Tormenta",
+    view24h: "24 horas",
+    view27d: "27 días",
+    peak27: "máx",
+    xrayClass: "Rayos X",
+    radioF10: "Flujo F10.7",
+    solarWind: "Viento solar",
+    fieldBz: "Campo Bz",
+    sunspots: "Manchas",
+    groupsUnit: "reg.",
+    recentFlares: "Llamaradas recientes",
+    noFlares: "Sin llamaradas fuertes en 24h",
+    auroraZenith: "Aurora cenital",
+    auroraIndex: "Índice planetario AI",
+    darkSkyYes: "Cielo oscuro · visible",
+    darkSkyNo: "Luz diurna ({0}°)",
+    sunViewAnim: "Corona",
+    sunView171: "171 Å",
+    sunViewHmi: "HMI",
+    auroraViewAnim: "Aurora",
+    auroraViewMap: "Mapa oval",
+    refresh: "Actualizar datos",
+    fold: "Plegar / desplegar",
+    locDefault: "Ubicación",
+    kmPerSec: "km/s",
+    nTesla: "nT",
+    sfuUnit: "sfu",
+    edDevice: "Sensor Kp base (automático si vacío)",
+    edTitle: "Título personalizado (opcional)",
+    edCity: "Nombre de localidad (opcional)",
+    edLocSource: "Fuente de ubicación para aurora",
+    edLocIntegration: "Ubicación de la integración",
+    edLocHaHome: "Hogar de Home Assistant",
+    edLocEntity: "Entidad de ubicación (person / zone)",
+    edLocCustom: "Punto en el mapa",
+    edLocEntityPick: "Entidad de ubicación",
+    edLocMap: "Elige tu localidad en el mapa",
+    edSurface: "Estilo de superficie",
+    edSurfFrosted: "Cristal esmerilado",
+    edSurfTinted: "Acrílico oscuro",
+    edSurfTheme: "Tema del sistema",
+    edLayout: "Diseño de tarjeta",
+    edLayTabs: "Pestañas",
+    edLayShowcase: "Vista completa",
+    edLayCompact: "Franja compacta",
+    edLang: "Idioma de tarjeta",
+    edLiveBg: "Fondo animado / vídeo en vivo",
+    edFolded: "Iniciar plegada",
+    edBadgeMode: "Modo de insignia",
+    peekClean: "Vista limpia (ocultar paneles)",
+    peekMetrics: "A los datos",
+    openHd: "Pantalla completa (HD)",
+    media171Title: "Corona solar · SDO/AIA 171 Å",
+    mediaHmiTitle: "Manchas solares · SDO/HMI",
+    mediaAuroraTitle: "Óvalo auroral · IKI RAN",
+    mediaLoading: "Cargando imagen HD…",
+    mediaUnavailable: "Imagen temporalmente no disponible",
+    zoomToggle: "Zoom 1× / 2×",
+    closeViewer: "Cerrar visor"
+  },
+  it: {
+    nativeName: "Italiano",
+    cardAll: "Meteo spaziale: Tutto in uno",
+    descAll: "Scheda combinata per tempeste magnetiche, attività solare e aurore",
+    cardStorms: "Meteo spaziale: Tempeste magnetiche",
+    descStorms: "Sfondo video G1–G5, barre Kp 3h e previsioni a 3/27 giorni",
+    cardSolar: "Meteo spaziale: Attività solare",
+    descSolar: "Corona 171Å / HMI, classe raggi X, vento solare Bz e macchie",
+    cardAurora: "Meteo spaziale: Aurora boreale",
+    descAurora: "Aurora animata, probabilità locale e verifica cielo buio",
+    badgeName: "Meteo spaziale: Badge",
+    badgeDesc: "Pillola compatta Kp, brillamenti e aurore per l'intestazione",
+    secSummary: "Riepilogo",
+    secStorms: "Tempeste",
+    secSolar: "Sole",
+    secAurora: "Aurore",
+    calm: "Calmo (G0)",
+    unsettled: "Instabile (Kp 4)",
+    g1: "Tempesta minore (G1)",
+    g2: "Moderata (G2)",
+    g3: "Forte (G3)",
+    g4: "Severa (G4)",
+    g5: "Estrema (G5)",
+    now: "Ora",
+    todayMax: "Max oggi",
+    tomorrow: "Domani",
+    max24h: "Picco 24h",
+    stormProb: "Probabilità tempesta",
+    probCalm: "Calmo",
+    probDisturb: "Instab.",
+    probStorm: "Tempesta",
+    view24h: "24 ore",
+    view27d: "27 giorni",
+    peak27: "max",
+    xrayClass: "Raggi X",
+    radioF10: "Flusso F10.7",
+    solarWind: "Vento solare",
+    fieldBz: "Campo Bz",
+    sunspots: "Macchie",
+    groupsUnit: "reg.",
+    recentFlares: "Brillamenti recenti",
+    noFlares: "Nessun brillamento forte in 24h",
+    auroraZenith: "Aurora allo zenit",
+    auroraIndex: "Indice planetario AI",
+    darkSkyYes: "Cielo buio · visibile",
+    darkSkyNo: "Luce diurna ({0}°)",
+    sunViewAnim: "Corona",
+    sunView171: "171 Å",
+    sunViewHmi: "HMI",
+    auroraViewAnim: "Aurora",
+    auroraViewMap: "Mappa ovale",
+    refresh: "Aggiorna dati",
+    fold: "Comprimi / espandi",
+    locDefault: "Posizione",
+    kmPerSec: "km/s",
+    nTesla: "nT",
+    sfuUnit: "sfu",
+    edDevice: "Sensore Kp sorgente (auto se vuoto)",
+    edTitle: "Titolo personalizzato (opzionale)",
+    edCity: "Nome località (opzionale)",
+    edLocSource: "Fonte posizione per aurora",
+    edLocIntegration: "Posizione dell'integrazione",
+    edLocHaHome: "Casa Home Assistant",
+    edLocEntity: "Entità posizione (person / zone)",
+    edLocCustom: "Punto sulla mappa",
+    edLocEntityPick: "Entità posizione",
+    edLocMap: "Scegli la località sulla mappa",
+    edSurface: "Stile superficie",
+    edSurfFrosted: "Vetro satinato",
+    edSurfTinted: "Acrilico scuro",
+    edSurfTheme: "Tema di sistema",
+    edLayout: "Layout scheda",
+    edLayTabs: "Schede",
+    edLayShowcase: "Vetrina completa",
+    edLayCompact: "Striscia compatta",
+    edLang: "Lingua scheda",
+    edLiveBg: "Sfondo animato / video live",
+    edFolded: "Avvia compressa",
+    edBadgeMode: "Modalità badge",
+    peekClean: "Vista pulita (nascondi riquadri)",
+    peekMetrics: "Ai dati",
+    openHd: "Schermo intero (HD)",
+    media171Title: "Corona solare · SDO/AIA 171 Å",
+    mediaHmiTitle: "Macchie solari · SDO/HMI",
+    mediaAuroraTitle: "Ovale aurorale · IKI RAN",
+    mediaLoading: "Caricamento immagine HD…",
+    mediaUnavailable: "Immagine temporaneamente non disponibile",
+    zoomToggle: "Zoom 1× / 2×",
+    closeViewer: "Chiudi anteprima"
+  },
+  pl: {
+    nativeName: "Polski",
+    cardAll: "Pogoda kosmiczna: Wszystko w jednym",
+    descAll: "Karta zbiorcza burz magnetycznych, aktywności Słońca i zorzy",
+    cardStorms: "Pogoda kosmiczna: Burze magnetyczne",
+    descStorms: "Tło wideo G1–G5, słupki Kp 3h i prognoza na 3/27 dni",
+    cardSolar: "Pogoda kosmiczna: Aktywność słoneczna",
+    descSolar: "Korona 171Å / HMI, klasa rentgenowska, wiatr Bz i plamy",
+    cardAurora: "Pogoda kosmiczna: Zorza polarna",
+    descAurora: "Animowana zorza, lokalne prawdopodobieństwo i kontrola ciemnego nieba",
+    badgeName: "Pogoda kosmiczna: Plakietka",
+    badgeDesc: "Kompaktowa pigułka Kp, rozbłysków i zorzy do nagłówka",
+    secSummary: "Podsumowanie",
+    secStorms: "Burze",
+    secSolar: "Słońce",
+    secAurora: "Zorza",
+    calm: "Spokojnie (G0)",
+    unsettled: "Zaburzenia (Kp 4)",
+    g1: "Słaba burza (G1)",
+    g2: "Umiarkowana (G2)",
+    g3: "Silna (G3)",
+    g4: "Bardzo silna (G4)",
+    g5: "Ekstremalna (G5)",
+    now: "Teraz",
+    todayMax: "Maks. dziś",
+    tomorrow: "Jutro",
+    max24h: "Szczyt 24h",
+    stormProb: "Prawdopodobieństwo burzy",
+    probCalm: "Spokój",
+    probDisturb: "Zaburz.",
+    probStorm: "Burza",
+    view24h: "24 godz.",
+    view27d: "27 dni",
+    peak27: "szczyt",
+    xrayClass: "Rentgen",
+    radioF10: "Strumień F10.7",
+    solarWind: "Wiatr słoneczny",
+    fieldBz: "Pole Bz",
+    sunspots: "Plamy",
+    groupsUnit: "obsz.",
+    recentFlares: "Ostatnie rozbłyski",
+    noFlares: "Brak silnych rozbłysków w 24h",
+    auroraZenith: "Zorza w zenicie",
+    auroraIndex: "Planetarny indeks AI",
+    darkSkyYes: "Ciemne niebo · widoczna",
+    darkSkyNo: "Jasno ({0}°)",
+    sunViewAnim: "Korona",
+    sunView171: "171 Å",
+    sunViewHmi: "HMI",
+    auroraViewAnim: "Zorza",
+    auroraViewMap: "Mapa owalu",
+    refresh: "Odśwież dane",
+    fold: "Zwiń / rozwiń",
+    locDefault: "Lokalizacja",
+    kmPerSec: "km/s",
+    nTesla: "nT",
+    sfuUnit: "sfu",
+    edDevice: "Źródłowy sensor Kp (auto jeśli puste)",
+    edTitle: "Własny tytuł karty (opcjonalnie)",
+    edCity: "Własna nazwa miejscowości (opcjonalnie)",
+    edLocSource: "Źródło lokalizacji dla zorzy",
+    edLocIntegration: "Lokalizacja z integracji",
+    edLocHaHome: "Dom Home Assistant",
+    edLocEntity: "Encja lokalizacji (person / zone)",
+    edLocCustom: "Punkt na mapie",
+    edLocEntityPick: "Encja lokalizacji",
+    edLocMap: "Wybierz miejscowość na mapie",
+    edSurface: "Styl tła",
+    edSurfFrosted: "Matowe szkło",
+    edSurfTinted: "Ciemny akryl",
+    edSurfTheme: "Motyw systemu",
+    edLayout: "Układ karty",
+    edLayTabs: "Karty (kompaktowo)",
+    edLayShowcase: "Pełny widok",
+    edLayCompact: "Kompaktowy pasek",
+    edLang: "Język karty",
+    edLiveBg: "Animowane / wideo tło na żywo",
+    edFolded: "Domyślnie zwinięta",
+    edBadgeMode: "Tryb plakietki",
+    peekClean: "Czysty kadr (ukryj kafelki)",
+    peekMetrics: "Do danych",
+    openHd: "Pełny ekran (HD)",
+    media171Title: "Korona słoneczna · SDO/AIA 171 Å",
+    mediaHmiTitle: "Plamy słoneczne · SDO/HMI",
+    mediaAuroraTitle: "Owal zorzowy · IKI RAN",
+    mediaLoading: "Ładowanie obrazu HD…",
+    mediaUnavailable: "Obraz tymczasowo niedostępny",
+    zoomToggle: "Powiększenie 1× / 2×",
+    closeViewer: "Zamknij podgląd"
+  },
+  "zh-Hans": {
+    nativeName: "简体中文",
+    cardAll: "空间天气：全能卡片",
+    descAll: "集地磁暴、太阳活动与极光预报于一体的动态卡片",
+    cardStorms: "空间天气：地磁暴",
+    descStorms: "G1–G5 实时视频背景、3小时 Kp 柱状图与 3/27 天预报",
+    cardSolar: "空间天气：太阳活动",
+    descSolar: "171Å / HMI 日冕图像、X 射线耀斑等级、太阳风 Bz 与黑子群",
+    cardAurora: "空间天气：极光预报",
+    descAurora: "动态极光帷幕、任意地点天顶极光概率与夜空暗度检测",
+    badgeName: "空间天气：顶部徽章",
+    badgeDesc: "适用于面板顶栏的紧凑 Kp、耀斑与极光胶囊徽章",
+    secSummary: "概览",
+    secStorms: "磁暴",
+    secSolar: "太阳",
+    secAurora: "极光",
+    calm: "平静 (G0)",
+    unsettled: "扰动 (Kp 4)",
+    g1: "弱磁暴 (G1)",
+    g2: "中等磁暴 (G2)",
+    g3: "强磁暴 (G3)",
+    g4: "严重磁暴 (G4)",
+    g5: "极强磁暴 (G5)",
+    now: "当前",
+    todayMax: "今日峰值",
+    tomorrow: "明日",
+    max24h: "24h峰值",
+    stormProb: "磁暴概率",
+    probCalm: "平静",
+    probDisturb: "扰动",
+    probStorm: "磁暴",
+    view24h: "24小时",
+    view27d: "27天",
+    peak27: "峰值",
+    xrayClass: "X射线",
+    radioF10: "F10.7流量",
+    solarWind: "太阳风",
+    fieldBz: "磁场 Bz",
+    sunspots: "太阳黑子",
+    groupsUnit: "群",
+    recentFlares: "近期太阳耀斑",
+    noFlares: "过去24小时无强耀斑",
+    auroraZenith: "天顶极光",
+    auroraIndex: "行星极光指数 AI",
+    darkSkyYes: "夜空晴暗 · 可见",
+    darkSkyNo: "白昼 ({0}°)",
+    sunViewAnim: "日冕动画",
+    sunView171: "171 Å",
+    sunViewHmi: "HMI",
+    auroraViewAnim: "极光动画",
+    auroraViewMap: "极光卵图",
+    refresh: "刷新数据",
+    fold: "折叠 / 展开",
+    locDefault: "位置",
+    kmPerSec: "km/s",
+    nTesla: "nT",
+    sfuUnit: "sfu",
+    edDevice: "基础 Kp 实体（留空自动识别）",
+    edTitle: "自定义卡片标题（可选）",
+    edCity: "自定义地点名称（可选）",
+    edLocSource: "极光计算坐标来源",
+    edLocIntegration: "使用集成设备位置",
+    edLocHaHome: "Home Assistant 家庭坐标",
+    edLocEntity: "位置实体 (person / zone)",
+    edLocCustom: "地图选点",
+    edLocEntityPick: "位置实体",
+    edLocMap: "在地图上选择您的地点",
+    edSurface: "卡片表面材质",
+    edSurfFrosted: "磨砂玻璃",
+    edSurfTinted: "深色亚克力",
+    edSurfTheme: "跟随系统主题",
+    edLayout: "卡片布局",
+    edLayTabs: "分段标签页",
+    edLayShowcase: "单页全景展示",
+    edLayCompact: "紧凑长条",
+    edLang: "卡片语言",
+    edLiveBg: "启用实时动画 / 视频背景",
+    edFolded: "默认折叠",
+    edBadgeMode: "徽章指标模式",
+    peekClean: "纯净画面（隐藏遮挡面板）",
+    peekMetrics: "返回数据",
+    openHd: "全屏高清 (HD)",
+    media171Title: "太阳日冕 · SDO/AIA 171 Å",
+    mediaHmiTitle: "太阳黑子 · SDO/HMI",
+    mediaAuroraTitle: "极光卵分布图 · IKI RAN",
+    mediaLoading: "正在加载高清图像…",
+    mediaUnavailable: "图像暂时不可用",
+    zoomToggle: "缩放 1× / 2×",
+    closeViewer: "关闭预览"
+  }
 };
 function resolveLang(hass, cfgLang) {
   if (cfgLang && cfgLang !== "auto" && I18N[cfgLang]) return cfgLang;
@@ -282,13 +951,23 @@ function findPrimaryKpEntity(hass, configuredEntity) {
   const states = hass?.states;
   if (!states) return "";
   if (configuredEntity && states[configuredEntity]) return configuredEntity;
+  if (LAST_DISCOVERED_KP.entityId && states[LAST_DISCOVERED_KP.entityId]) {
+    return LAST_DISCOVERED_KP.entityId;
+  }
   for (const [eid, st] of Object.entries(states)) {
     if (eid.startsWith("sensor.") && eid.endsWith("_kp_current") && st?.attributes?.location_slug) {
+      LAST_DISCOVERED_KP = {
+        entityId: eid,
+        slug: st.attributes.location_slug || st.attributes.city_alias || "",
+      };
       return eid;
     }
   }
   for (const eid of Object.keys(states)) {
-    if (eid.startsWith("sensor.") && eid.includes("kp_current")) return eid;
+    if (eid.startsWith("sensor.") && eid.includes("kp_current")) {
+      LAST_DISCOVERED_KP = { entityId: eid, slug: "" };
+      return eid;
+    }
   }
   return "";
 }
@@ -297,13 +976,20 @@ function resolveXrasBundle(hass, config) {
   const states = hass?.states || {};
   const kpId = findPrimaryKpEntity(hass, config?.entity || config?.entity_kp_current);
   const kpObj = kpId ? states[kpId] : null;
-  const slug = kpObj?.attributes?.location_slug || kpObj?.attributes?.city_alias || "";
+  const slug =
+    kpObj?.attributes?.location_slug ||
+    kpObj?.attributes?.city_alias ||
+    LAST_DISCOVERED_KP.slug ||
+    "";
   const entryId = kpObj?.attributes?.entry_id || "";
 
   const pick = (suffix) => {
     const legacyCfg = config?.[`entity_${suffix}`];
     if (legacyCfg && states[legacyCfg]) return states[legacyCfg];
-    if (slug && states[`sensor.${slug}_${suffix}`]) return states[`sensor.${slug}_${suffix}`];
+    if (slug) {
+      const direct = states[`sensor.${slug}_${suffix}`];
+      if (direct) return direct;
+    }
     for (const [eid, st] of Object.entries(states)) {
       if (!eid.startsWith("sensor.")) continue;
       if (entryId && st?.attributes?.entry_id === entryId && eid.endsWith(`_${suffix}`)) return st;
@@ -333,6 +1019,22 @@ function resolveXrasBundle(hass, config) {
     swv: pick("swv_current"),
     swBz: pick("sw_bz"),
   };
+}
+
+function buildMediaProxyUrl(bundle, kind, wantHd = false) {
+  const solarAttrs = bundle?.xrayClass?.attributes || bundle?.flareStatus?.attributes || {};
+  const aurAttrs = bundle?.auroraProb?.attributes || {};
+  const eidQ = bundle?.entryId ? `?entry_id=${encodeURIComponent(bundle.entryId)}` : "";
+  let base = "";
+  if (kind === "171") {
+    base = solarAttrs.sun_corona_proxy || `/api/xras_space_weather/media/sun_corona.webp${eidQ}`;
+  } else if (kind === "hmi") {
+    base = solarAttrs.sun_hmi_proxy || `/api/xras_space_weather/media/sun_hmi.webp${eidQ}`;
+  } else {
+    base = aurAttrs.aurora_map_proxy || `/api/xras_space_weather/media/aurora_map.webp${eidQ}`;
+  }
+  if (!wantHd) return base;
+  return base.includes("?") ? `${base}&hd=1` : `${base}?hd=1`;
 }
 
 function openMoreInfo(node, entityId) {
@@ -412,8 +1114,7 @@ const SUITE_STYLES = `
     backdrop-filter: blur(28px) saturate(1.65);
     -webkit-backdrop-filter: blur(28px) saturate(1.65);
   }
-  ha-card.sw-card.surface-theme,
-  ha-card.sw-card.surface-origami {
+  ha-card.sw-card.surface-theme {
     background: var(--ha-card-background, var(--card-background-color, #1c1d24));
     color: var(--primary-text-color, #f5f5f7);
     --sw-tile-bg: color-mix(in srgb, var(--primary-text-color, #fff) 7%, transparent);
@@ -445,8 +1146,7 @@ const SUITE_STYLES = `
       rgba(9, 11, 18, 0.84) 100%
     );
   }
-  ha-card.sw-card.surface-theme .sw-stage,
-  ha-card.sw-card.surface-origami .sw-stage { opacity: 0.22; }
+  ha-card.sw-card.surface-theme .sw-stage { opacity: 0.22; }
   .sw-bg-video, .sw-bg-img {
     position: absolute;
     inset: 0;
@@ -456,7 +1156,12 @@ const SUITE_STYLES = `
     opacity: 0.78;
     transition: opacity 0.45s ease;
   }
-  .sw-bg-img { object-fit: contain; background: radial-gradient(circle, #180c04 0%, #05060b 78%); opacity: 0.9; }
+  .sw-bg-img {
+    object-fit: contain;
+    background: radial-gradient(circle, #180c04 0%, #05060b 78%);
+    opacity: 0;
+  }
+  .sw-bg-img.is-loaded { opacity: 0.9; }
 
   /* Procedural Solar Corona */
   .sw-bg-solar {
@@ -777,7 +1482,415 @@ const SUITE_STYLES = `
     font-size: 10.5px;
     background: rgba(255, 255, 255, 0.15);
   }
+
+  /* Foreground Clean Frame Mode (Issue #6) */
+  .sw-clean-view {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .sw-clean-canvas {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    max-height: 330px;
+    min-height: 220px;
+    border-radius: 16px;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 50%, #121524 0%, #05060b 82%);
+    box-shadow: var(--sw-rim), 0 8px 22px rgba(0, 0, 0, 0.36);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: zoom-in;
+  }
+  .sw-clean-img {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    opacity: 0;
+    transition: opacity 0.32s ease, transform 0.22s ease;
+  }
+  .sw-clean-img.is-loaded { opacity: 1; }
+  .sw-clean-canvas:hover .sw-clean-img.is-loaded { transform: scale(1.015); }
+  .sw-img-spinner {
+    position: absolute;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(255, 255, 255, 0.18);
+    border-top-color: var(--sw-accent, #38ef7d);
+    animation: sw-spin 0.75s linear infinite;
+    z-index: 0;
+  }
+  .sw-img-spinner.is-hidden { display: none; }
+  .sw-clean-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 6px 9px;
+    border-radius: 13px;
+    background: var(--sw-tile-bg);
+    box-shadow: var(--sw-rim);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  .sw-clean-meta {
+    font-size: 11px;
+    opacity: 0.86;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
 `;
+
+const SUITE_SHEET = createConstructableSheet(SUITE_STYLES);
+
+const DIALOG_STYLES = `
+  dialog.sw-dlg {
+    padding: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: #f5f5f7;
+    max-width: min(94vw, 760px);
+    max-height: 92vh;
+    width: min(94vw, 760px);
+    margin: auto;
+    overflow: visible;
+  }
+  dialog.sw-dlg::backdrop {
+    background: rgba(4, 6, 12, 0.78);
+    backdrop-filter: blur(14px) saturate(1.3);
+    -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  }
+  .sw-dlg-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+    border-radius: 22px;
+    background: rgba(14, 16, 26, 0.92);
+    box-shadow: 0.5px 0.5px 1px 0px rgba(255,255,255,0.35) inset, 0 24px 64px rgba(0,0,0,0.65);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    max-height: 90vh;
+    box-sizing: border-box;
+  }
+  .sw-dlg-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .sw-dlg-tabs {
+    display: inline-flex;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .sw-dlg-btn {
+    appearance: none;
+    border: none;
+    outline: none;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.10);
+    color: #f5f5f7;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: background 0.16s ease, transform 0.12s ease;
+  }
+  .sw-dlg-btn.tab { background: transparent; color: rgba(245,245,247,0.74); }
+  .sw-dlg-btn.tab.active { background: rgba(255,255,255,0.22); color: #fff; }
+  .sw-dlg-btn:hover { background: rgba(255, 255, 255, 0.22); }
+  .sw-dlg-btn:active { transform: scale(0.94); }
+  .sw-dlg-btn.icon { width: 30px; padding: 0; }
+  .sw-dlg-btn ha-icon { --mdc-icon-size: 16px; }
+  .sw-dlg-viewport {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    max-height: min(68vh, 640px);
+    border-radius: 16px;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 50%, #101322 0%, #04050a 85%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+    user-select: none;
+    cursor: zoom-in;
+  }
+  .sw-dlg-viewport.is-zoomed { cursor: grab; }
+  .sw-dlg-viewport.is-dragging { cursor: grabbing; }
+  .sw-dlg-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    opacity: 0;
+    transform-origin: center center;
+    transition: opacity 0.28s ease;
+    pointer-events: none;
+  }
+  .sw-dlg-img.is-loaded { opacity: 1; }
+  .sw-dlg-status {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    opacity: 0.82;
+    pointer-events: none;
+  }
+  .sw-dlg-spinner {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(255, 255, 255, 0.18);
+    border-top-color: #38ef7d;
+    animation: sw-spin 0.75s linear infinite;
+  }
+  .sw-dlg-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 11px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .sw-dlg-title { font-size: 13px; font-weight: 700; }
+  .sw-dlg-chips { display: flex; flex-wrap: wrap; gap: 5px; font-size: 11px; }
+  .sw-dlg-chip {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.11);
+    font-weight: 600;
+  }
+`;
+
+const DIALOG_SHEET = createConstructableSheet(DIALOG_STYLES);
+
+class SpaceWeatherMediaDialog extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._hass = null;
+    this._bundle = null;
+    this._lang = "ru";
+    this._kind = "171";
+    this._zoomed = false;
+    this._panX = 0;
+    this._panY = 0;
+    this._drag = null;
+    this._seq = 0;
+    this._built = false;
+  }
+
+  _ensureDialogShell() {
+    if (this._built) return;
+    this._built = true;
+    adoptStyles(this.shadowRoot, DIALOG_SHEET, DIALOG_STYLES);
+    const dlg = document.createElement("dialog");
+    dlg.className = "sw-dlg";
+    dlg.innerHTML = DIALOG_MARKUP;
+    this.shadowRoot.appendChild(dlg);
+    bindDialogViewport(this, dlg);
+  }
+
+  showViewer(hass, bundle, kind, lang) {
+    this._ensureDialogShell();
+    this._hass = hass;
+    this._bundle = bundle;
+    this._lang = lang || "ru";
+    const dlg = this.shadowRoot.querySelector("dialog.sw-dlg");
+    if (dlg && !dlg.open) {
+      if (typeof dlg.showModal === "function") dlg.showModal();
+      else dlg.setAttribute("open", "");
+    }
+    this._setKind(["171", "hmi", "aurora"].includes(kind) ? kind : "171");
+  }
+
+  hideViewer() {
+    const dlg = this.shadowRoot?.querySelector("dialog.sw-dlg");
+    if (!dlg) return;
+    if (typeof dlg.close === "function" && dlg.open) dlg.close();
+    else dlg.removeAttribute("open");
+  }
+
+  _toggleZoom(force = null) {
+    this._zoomed = typeof force === "boolean" ? force : !this._zoomed;
+    if (!this._zoomed) { this._panX = 0; this._panY = 0; }
+    this._applyTransform();
+  }
+
+  _applyTransform() {
+    const dlg = this.shadowRoot?.querySelector("dialog.sw-dlg");
+    if (!dlg) return;
+    dlg.querySelector(".sw-dlg-viewport").classList.toggle("is-zoomed", this._zoomed);
+    dlg.querySelector(".sw-dlg-ztxt").textContent = this._zoomed ? "2×" : "1×";
+    dlg.querySelector("[data-dlg-zoom] ha-icon").setAttribute(
+      "icon",
+      this._zoomed ? "mdi:magnify-minus-outline" : "mdi:magnify-plus-outline"
+    );
+    dlg.querySelector(".sw-dlg-img").style.transform = this._zoomed
+      ? `translate3d(${this._panX}px,${this._panY}px,0) scale(2.2)`
+      : "none";
+  }
+
+  async _setKind(kind) {
+    this._kind = kind;
+    this._toggleZoom(false);
+    const dlg = this.shadowRoot.querySelector("dialog.sw-dlg");
+    const lang = this._lang;
+    const b = this._bundle || {};
+    dlg.querySelector('[data-dlg-kind="aurora"]').textContent = `🌌 ${tr(lang, "auroraViewMap")}`;
+    dlg.querySelectorAll("[data-dlg-kind]").forEach((el) => {
+      el.classList.toggle("active", el.getAttribute("data-dlg-kind") === kind);
+    });
+    dlg.querySelector("[data-dlg-zoom]").title = tr(lang, "zoomToggle");
+    dlg.querySelector("[data-dlg-close]").title = tr(lang, "closeViewer");
+    const tKey = kind === "171" ? "media171Title" : kind === "hmi" ? "mediaHmiTitle" : "mediaAuroraTitle";
+    dlg.querySelector(".sw-dlg-title").textContent = tr(lang, tKey);
+    dlg.querySelector(".sw-dlg-chips").innerHTML = buildDialogChipsHtml(b, kind, lang);
+
+    const img = dlg.querySelector(".sw-dlg-img");
+    const st = dlg.querySelector(".sw-dlg-status");
+    const sp = dlg.querySelector(".sw-dlg-spinner");
+    const tx = dlg.querySelector(".sw-dlg-stxt");
+    img.classList.remove("is-loaded");
+    img.removeAttribute("src");
+    st.style.display = "flex";
+    sp.style.display = "block";
+    tx.textContent = tr(lang, "mediaLoading");
+
+    const seq = ++this._seq;
+    const blobUrl = await fetchAuthBlobUrl(this._hass, buildMediaProxyUrl(b, kind, true));
+    if (seq !== this._seq) return;
+    if (!blobUrl) { sp.style.display = "none"; tx.textContent = tr(lang, "mediaUnavailable"); return; }
+    img.onload = () => { if (seq === this._seq) { st.style.display = "none"; img.classList.add("is-loaded"); } };
+    img.src = blobUrl;
+  }
+}
+const DIALOG_MARKUP = `<div class="sw-dlg-panel">
+  <div class="sw-dlg-top">
+    <div class="sw-dlg-tabs">
+      <button class="sw-dlg-btn tab" data-dlg-kind="171">☀️ 171 Å</button>
+      <button class="sw-dlg-btn tab" data-dlg-kind="hmi">⚫ HMI</button>
+      <button class="sw-dlg-btn tab" data-dlg-kind="aurora"></button>
+    </div>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <button class="sw-dlg-btn" data-dlg-zoom="1"><ha-icon icon="mdi:magnify-plus-outline"></ha-icon><span class="sw-dlg-ztxt">1×</span></button>
+      <button class="sw-dlg-btn icon" data-dlg-close="1"><ha-icon icon="mdi:close"></ha-icon></button>
+    </div>
+  </div>
+  <div class="sw-dlg-viewport">
+    <div class="sw-dlg-status"><div class="sw-dlg-spinner"></div><span class="sw-dlg-stxt"></span></div>
+    <img class="sw-dlg-img" alt="Space Weather HD" />
+  </div>
+  <div class="sw-dlg-meta"><div class="sw-dlg-title"></div><div class="sw-dlg-chips"></div></div>
+</div>`;
+
+function bindDialogViewport(host, dlg) {
+  dlg.addEventListener("click", (e) => {
+    if (e.target === dlg || e.target.closest("[data-dlg-close]")) return host.hideViewer();
+    const kb = e.target.closest("[data-dlg-kind]");
+    if (kb) return host._setKind(kb.getAttribute("data-dlg-kind"));
+    if (e.target.closest("[data-dlg-zoom]")) host._toggleZoom();
+  });
+  dlg.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      const order = ["171", "hmi", "aurora"];
+      const i = order.indexOf(host._kind);
+      host._setKind(order[(i + (e.key === "ArrowRight" ? 1 : 2)) % 3]);
+    }
+  });
+  const vp = dlg.querySelector(".sw-dlg-viewport");
+  vp.addEventListener("dblclick", (e) => { e.preventDefault(); host._toggleZoom(); });
+  vp.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    if (e.deltaY < 0 && !host._zoomed) host._toggleZoom(true);
+    else if (e.deltaY > 0 && host._zoomed) host._toggleZoom(false);
+  }, { passive: false });
+  vp.addEventListener("pointerdown", (e) => {
+    if (!host._zoomed) return;
+    host._drag = { x: e.clientX - host._panX, y: e.clientY - host._panY };
+    vp.classList.add("is-dragging");
+    try { vp.setPointerCapture(e.pointerId); } catch (_err) {}
+  });
+  vp.addEventListener("pointermove", (e) => {
+    if (!host._drag) return;
+    host._panX = Math.max(-220, Math.min(220, e.clientX - host._drag.x));
+    host._panY = Math.max(-220, Math.min(220, e.clientY - host._drag.y));
+    host._applyTransform();
+  });
+  const stop = () => { host._drag = null; vp.classList.remove("is-dragging"); };
+  vp.addEventListener("pointerup", stop);
+  vp.addEventListener("pointercancel", stop);
+}
+
+function buildDialogChipsHtml(b, kind, lang) {
+  const chips = [];
+  if (kind === "171") {
+    const xCls = b.xrayClass?.state && b.xrayClass.state !== "unavailable" ? b.xrayClass.state : "—";
+    chips.push(`${tr(lang, "xrayClass")}: ${xCls}`);
+    if (b.f10?.state && b.f10.state !== "unavailable") {
+      chips.push(`${tr(lang, "radioF10")}: ${Math.round(Number(b.f10.state))} ${tr(lang, "sfuUnit")}`);
+    }
+    if (b.swv?.state && b.swv.state !== "unavailable") {
+      chips.push(`${tr(lang, "solarWind")}: ${Math.round(Number(b.swv.state))} ${tr(lang, "kmPerSec")}`);
+    }
+    if (b.flareLast?.state) chips.push(b.flareLast.state);
+  } else if (kind === "hmi") {
+    const spA = b.sunspots?.attributes || b.f10?.attributes || {};
+    const cnt =
+      b.sunspots?.state && b.sunspots.state !== "unavailable"
+        ? Math.round(Number(b.sunspots.state))
+        : (spA.sunspots_total_groups ?? 0);
+    chips.push(`${tr(lang, "sunspots")}: ${cnt} ${tr(lang, "groupsUnit")}`);
+    for (const s of Array.isArray(spA.sunspots_items) ? spA.sunspots_items.slice(0, 5) : []) {
+      const reg = s.reg || s.num || "";
+      const mt = s.type || s.cls || "";
+      if (reg) chips.push(`AR ${reg}${s.spots ? ` · ${s.spots}` : ""}${mt ? ` (${mt})` : ""}`);
+    }
+  } else {
+    const pct = b.auroraProb?.state && b.auroraProb.state !== "unavailable" ? Math.round(Number(b.auroraProb.state)) : 0;
+    const ai = b.auroraIdx?.state && b.auroraIdx.state !== "unavailable" ? Number(b.auroraIdx.state).toFixed(1) : "—";
+    chips.push(`${tr(lang, "auroraZenith")}: ${pct}%`, `AI: ${ai}`);
+    if (b.swBz?.state && b.swBz.state !== "unavailable") {
+      const bz = Number(b.swBz.state);
+      if (!isNaN(bz)) chips.push(`Bz: ${bz > 0 ? "+" : ""}${bz.toFixed(1)} ${tr(lang, "nTesla")}`);
+    }
+  }
+  return chips.map((c) => `<span class="sw-dlg-chip">${escapeHtml(c)}</span>`).join("");
+}
+
+function openMediaLightbox(hass, bundle, kind, lang) {
+  if (typeof document === "undefined" || !document.body) return null;
+  let el = document.body.querySelector("dialog-space-weather-media");
+  if (!el) {
+    el = document.createElement("dialog-space-weather-media");
+    document.body.appendChild(el);
+  }
+  el.showViewer(hass, bundle, kind, lang);
+  return el;
+}
+
 function extractHourlyBars(forecast3d, history3d) {
   const out = [];
   const src = Array.isArray(forecast3d) && forecast3d.length ? forecast3d.slice().reverse() : history3d || [];
@@ -848,14 +1961,28 @@ class SpaceWeatherBaseGlassCard extends HTMLElement {
     this._hass = null;
     this._folded = false;
     this._spinning = false;
+    this._spinTimer = null;
     this._activeTab = "summary";
     this._forecastHorizon = "24h";
     this._selected27Idx = null;
     this._sunMediaMode = "anim"; // anim | 171 | hmi
     this._auroraMediaMode = "anim"; // anim | map
+    this._cleanPreviewDomain = null; // null | "solar" | "aurora"
     this._customPoint = null;
     this._lastPointKey = "";
+    this._lastStatesRef = null;
+    this._lastLang = "";
     this._lastSig = "";
+    this._lastStageKey = "";
+    this._shellBuilt = false;
+  }
+
+  disconnectedCallback() {
+    if (this._spinTimer) {
+      clearTimeout(this._spinTimer);
+      this._spinTimer = null;
+    }
+    this._spinning = false;
   }
 
   get lang() {
@@ -876,11 +2003,17 @@ class SpaceWeatherBaseGlassCard extends HTMLElement {
     };
     this._folded = Boolean(this._config.start_folded);
     this._lastSig = "";
+    this._lastStageKey = "";
     this._render();
   }
 
   set hass(hass) {
     this._hass = hass;
+    if (hass?.states && hass.states === this._lastStatesRef && hass.language === this._lastLang) {
+      return;
+    }
+    this._lastStatesRef = hass?.states || null;
+    this._lastLang = hass?.language || "";
     const b = resolveXrasBundle(hass, this._config);
     const locEnt = this._config.location_entity ? hass?.states?.[this._config.location_entity] : null;
     const sig = [
@@ -889,6 +2022,7 @@ class SpaceWeatherBaseGlassCard extends HTMLElement {
       b.auroraProb?.state,
       b.xrayClass?.state,
       b.flareStatus?.state,
+      b.sunspots?.state,
       b.swv?.state,
       locEnt?.state,
       locEnt?.attributes?.latitude,
@@ -951,30 +2085,83 @@ class SpaceWeatherBaseGlassCard extends HTMLElement {
     }
   }
 
-  _renderStage(domainFocus, bundle, auroraPct) {
-    if (this._config.live_background === false) return "";
+  _buildStageInner(domainFocus, bundle, auroraPct, suppressBgImg = false) {
+    if (this._config.live_background === false) return { key: "off", style: "", html: "" };
     if (domainFocus === "storms") {
       const vUrl = kpVideoUrl(bundle.kp?.state);
-      return `<div class="sw-stage">
-        <video class="sw-bg-video" src="${vUrl}" autoplay loop muted playsinline webkit-playsinline disablePictureInPicture></video>
-      </div>`;
+      return {
+        key: `storms:${vUrl}`,
+        style: "",
+        html: `<video class="sw-bg-video" src="${vUrl}" autoplay loop muted playsinline webkit-playsinline disablePictureInPicture></video>`,
+      };
     }
     if (domainFocus === "solar") {
       const xCls = String(bundle.xrayClass?.state || "B").toUpperCase();
       const core = xCls.startsWith("X") ? "rgba(255,68,220,0.88)" : xCls.startsWith("M") ? "rgba(255,75,43,0.88)" : "rgba(255,190,52,0.82)";
       const cor = xCls.startsWith("X") ? "rgba(180,30,255,0.45)" : xCls.startsWith("M") ? "rgba(255,60,0,0.44)" : "rgba(255,105,0,0.34)";
-      const showImg = this._sunMediaMode === "171" || this._sunMediaMode === "hmi";
-      return `<div class="sw-stage" style="--solar-core:${core};--solar-corona:${cor};">
-        <div class="sw-bg-solar"></div>
-        ${showImg ? `<img class="sw-bg-img" data-auth-img="${this._sunMediaMode}" alt="Sun" />` : ""}
-      </div>`;
+      const showImg = !suppressBgImg && (this._sunMediaMode === "171" || this._sunMediaMode === "hmi");
+      return {
+        key: `solar:${xCls[0] || "B"}:${showImg ? this._sunMediaMode : "anim"}`,
+        style: `--solar-core:${core};--solar-corona:${cor};`,
+        html: `<div class="sw-bg-solar"></div>${showImg ? `<img class="sw-bg-img" data-auth-img="${this._sunMediaMode}" alt="Sun" />` : ""}`,
+      };
     }
     const alpha = Math.min(0.88, Math.max(0.28, 0.28 + (Number(auroraPct) || 0) / 115)).toFixed(2);
-    const showMap = this._auroraMediaMode === "map";
-    return `<div class="sw-stage" style="--aurora-alpha:${alpha};">
-      <div class="sw-bg-aurora"><div class="sw-aurora-ribbon"></div></div>
-      ${showMap ? `<img class="sw-bg-img" data-auth-img="aurora" alt="Aurora Oval" />` : ""}
-    </div>`;
+    const showMap = !suppressBgImg && this._auroraMediaMode === "map";
+    return {
+      key: `aurora:${alpha}:${showMap ? "map" : "anim"}`,
+      style: `--aurora-alpha:${alpha};`,
+      html: `<div class="sw-bg-aurora"><div class="sw-aurora-ribbon"></div></div>${showMap ? `<img class="sw-bg-img" data-auth-img="aurora" alt="Aurora Oval" />` : ""}`,
+    };
+  }
+
+  _renderCleanFrame(domain, b, lang, effAuroraPct) {
+    const isSolar = domain === "solar";
+    const mediaKind = isSolar ? (this._sunMediaMode === "hmi" ? "hmi" : "171") : "aurora";
+    let metaText = "";
+    if (mediaKind === "171") {
+      const xCls = b.xrayClass?.state && b.xrayClass.state !== "unavailable" ? b.xrayClass.state : "—";
+      const f10Val = b.f10?.state && b.f10.state !== "unavailable" ? Math.round(Number(b.f10.state)) : "—";
+      metaText = `${tr(lang, "xrayClass")} ${xCls} · F10.7 ${f10Val}`;
+    } else if (mediaKind === "hmi") {
+      const spA = b.sunspots?.attributes || b.f10?.attributes || {};
+      const cnt = b.sunspots?.state && b.sunspots.state !== "unavailable" ? Math.round(Number(b.sunspots.state)) : (spA.sunspots_total_groups ?? 0);
+      const regs = (Array.isArray(spA.sunspots_items) ? spA.sunspots_items.slice(0, 3) : [])
+        .map((s) => s.reg || s.num)
+        .filter(Boolean)
+        .map((r) => `AR ${r}`)
+        .join(", ");
+      metaText = `${tr(lang, "sunspots")}: ${cnt} ${tr(lang, "groupsUnit")}${regs ? ` · ${regs}` : ""}`;
+    } else {
+      const aiVal = b.auroraIdx?.state && b.auroraIdx.state !== "unavailable" ? Number(b.auroraIdx.state).toFixed(1) : "—";
+      metaText = `${tr(lang, "auroraZenith")} ${effAuroraPct}% · AI ${aiVal}`;
+    }
+
+    const leftSwitch = isSolar
+      ? `<div style="display:flex;gap:4px;align-items:center;">
+          <button class="sw-pill ${mediaKind === "171" ? "active" : ""}" data-sun-m="171">${escapeHtml(tr(lang, "sunView171"))}</button>
+          <button class="sw-pill ${mediaKind === "hmi" ? "active" : ""}" data-sun-m="hmi">${escapeHtml(tr(lang, "sunViewHmi"))}</button>
+        </div>`
+      : `<span class="sw-clean-meta">${escapeHtml(tr(lang, "mediaAuroraTitle"))}</span>`;
+
+    return `
+      <div class="sw-clean-view">
+        <div class="sw-clean-canvas" data-open-hd="${mediaKind}" title="${escapeHtml(tr(lang, "openHd"))}">
+          <div class="sw-img-spinner"></div>
+          <img class="sw-clean-img" data-auth-img="${mediaKind}" data-hd="1" alt="${escapeHtml(metaText)}" />
+        </div>
+        <div class="sw-clean-bar">
+          ${leftSwitch}
+          <span class="sw-clean-meta">${escapeHtml(metaText)}</span>
+          <div style="display:flex;gap:4px;align-items:center;margin-left:auto;">
+            <button class="sw-pill" data-peek-exit="1">${escapeHtml(tr(lang, "peekMetrics"))}</button>
+            <button class="sw-pill icon-only" data-open-hd="${mediaKind}" title="${escapeHtml(tr(lang, "openHd"))}">
+              <ha-icon icon="mdi:arrow-expand-all"></ha-icon>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
   }
 
   _renderStormsBody(b, lang) {
@@ -1085,6 +2272,9 @@ class SpaceWeatherBaseGlassCard extends HTMLElement {
   }
 
   _renderSolarBody(b, lang) {
+    if (this._cleanPreviewDomain === "solar") {
+      return this._renderCleanFrame("solar", b, lang, 0);
+    }
     const xCls = b.xrayClass?.state && b.xrayClass.state !== "unavailable" ? b.xrayClass.state : "—";
     const f10Val = b.f10?.state && b.f10.state !== "unavailable" ? Math.round(Number(b.f10.state)) : "—";
     const swvVal = b.swv?.state && b.swv.state !== "unavailable" ? Math.round(Number(b.swv.state)) : "—";
@@ -1098,16 +2288,19 @@ class SpaceWeatherBaseGlassCard extends HTMLElement {
     const flares = Array.isArray(b.flareStatus?.attributes?.flares_items)
       ? b.flareStatus.attributes.flares_items.slice(0, 3)
       : [];
+    const hdTarget = this._sunMediaMode === "hmi" ? "hmi" : "171";
 
     return `
       <div class="sw-hero" data-more="${escapeHtml(b.xrayClass?.entity_id || b.flareStatus?.entity_id || "")}">
         <div>
           <span class="sw-hero-big">${escapeHtml(xCls)}</span><span class="sw-hero-unit">${escapeHtml(tr(lang, "xrayClass"))}</span>
         </div>
-        <div style="display:flex;gap:4px;align-items:center;">
+        <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
           <button class="sw-pill ${this._sunMediaMode === "anim" ? "active" : ""}" data-sun-m="anim">${escapeHtml(tr(lang, "sunViewAnim"))}</button>
           <button class="sw-pill ${this._sunMediaMode === "171" ? "active" : ""}" data-sun-m="171">${escapeHtml(tr(lang, "sunView171"))}</button>
           <button class="sw-pill ${this._sunMediaMode === "hmi" ? "active" : ""}" data-sun-m="hmi">${escapeHtml(tr(lang, "sunViewHmi"))}</button>
+          <button class="sw-pill icon-only" data-peek-domain="solar" title="${escapeHtml(tr(lang, "peekClean"))}"><ha-icon icon="mdi:eye-outline"></ha-icon></button>
+          <button class="sw-pill icon-only" data-open-hd="${hdTarget}" title="${escapeHtml(tr(lang, "openHd"))}"><ha-icon icon="mdi:arrow-expand-all"></ha-icon></button>
         </div>
       </div>
       <div class="sw-grid">
@@ -1142,6 +2335,9 @@ class SpaceWeatherBaseGlassCard extends HTMLElement {
   }
 
   _renderAuroraBody(b, lang, effAuroraPct, effDarkSky, effSolarElev) {
+    if (this._cleanPreviewDomain === "aurora") {
+      return this._renderCleanFrame("aurora", b, lang, effAuroraPct);
+    }
     const aiVal =
       b.auroraIdx?.state && b.auroraIdx.state !== "unavailable"
         ? Number(b.auroraIdx.state).toFixed(2)
@@ -1155,29 +2351,20 @@ class SpaceWeatherBaseGlassCard extends HTMLElement {
       ? `🌙 ${tr(lang, "darkSkyYes")}`
       : `☀️ ${tr(lang, "darkSkyNo", effSolarElev != null ? Math.round(effSolarElev) : 0)}`;
 
-    const barsHtml = hist.length
-      ? `<div class="sw-chart-box">
-          <div class="sw-chart-head">
-            <span>${escapeHtml(tr(lang, "auroraIndex"))}</span>
-            <div style="display:flex;gap:4px;">
-              <button class="sw-pill ${this._auroraMediaMode === "anim" ? "active" : ""}" data-aur-m="anim" style="height:21px;font-size:10px;">${escapeHtml(tr(lang, "auroraViewAnim"))}</button>
-              <button class="sw-pill ${this._auroraMediaMode === "map" ? "active" : ""}" data-aur-m="map" style="height:21px;font-size:10px;">${escapeHtml(tr(lang, "auroraViewMap"))}</button>
-            </div>
-          </div>
-          <div class="sw-bars">
-            ${hist
-              .map((h) => {
-                const v = parseFloat(h.n_ai ?? h.ai ?? 0) || 0;
-                const pct = Math.max(8, Math.min(100, (v / 6) * 100));
-                const col = v >= 3 ? "#bf5af2" : v >= 1.5 ? "#38ef7d" : "#00d4ff";
-                const tm = String(h.time || "").slice(11, 16);
-                return `<div class="sw-bar-col" title="AI ${v.toFixed(2)}">
-                  <div class="sw-bar-fill" style="height:${pct}%;background:${col};"></div>
-                  <div class="sw-bar-lbl">${escapeHtml(tm)}</div>
-                </div>`;
-              })
-              .join("")}
-          </div>
+    const barsInner = hist.length
+      ? `<div class="sw-bars">
+          ${hist
+            .map((h) => {
+              const v = parseFloat(h.n_ai ?? h.ai ?? 0) || 0;
+              const pct = Math.max(8, Math.min(100, (v / 6) * 100));
+              const col = v >= 3 ? "#bf5af2" : v >= 1.5 ? "#38ef7d" : "#00d4ff";
+              const tm = String(h.time || "").slice(11, 16);
+              return `<div class="sw-bar-col" title="AI ${v.toFixed(2)}">
+                <div class="sw-bar-fill" style="height:${pct}%;background:${col};"></div>
+                <div class="sw-bar-lbl">${escapeHtml(tm)}</div>
+              </div>`;
+            })
+            .join("")}
         </div>`
       : "";
 
@@ -1202,50 +2389,204 @@ class SpaceWeatherBaseGlassCard extends HTMLElement {
           <div class="sw-stat-val">${escapeHtml(b.kp?.state && b.kp.state !== "unavailable" ? Number(b.kp.state).toFixed(1) : "—")}</div>
         </div>
       </div>
-      ${barsHtml}
+      <div class="sw-chart-box">
+        <div class="sw-chart-head" style="${hist.length ? "" : "margin-bottom:0;"}">
+          <span>${escapeHtml(tr(lang, "auroraIndex"))}</span>
+          <div style="display:flex;gap:4px;align-items:center;">
+            <button class="sw-pill ${this._auroraMediaMode === "anim" ? "active" : ""}" data-aur-m="anim" style="height:21px;font-size:10px;">${escapeHtml(tr(lang, "auroraViewAnim"))}</button>
+            <button class="sw-pill ${this._auroraMediaMode === "map" ? "active" : ""}" data-aur-m="map" style="height:21px;font-size:10px;">${escapeHtml(tr(lang, "auroraViewMap"))}</button>
+            <button class="sw-pill icon-only" data-peek-domain="aurora" title="${escapeHtml(tr(lang, "peekClean"))}" style="width:21px;height:21px;"><ha-icon icon="mdi:eye-outline"></ha-icon></button>
+            <button class="sw-pill icon-only" data-open-hd="aurora" title="${escapeHtml(tr(lang, "openHd"))}" style="width:21px;height:21px;"><ha-icon icon="mdi:arrow-expand-all"></ha-icon></button>
+          </div>
+        </div>
+        ${barsInner}
+      </div>
     `;
   }
 
-  async _handleRefresh(ev, entryId) {
-    ev.stopPropagation();
+  async _handleRefresh() {
     if (!this._hass || this._spinning) return;
     this._spinning = true;
-    this._render();
+    this.shadowRoot?.querySelector("[data-refresh]")?.classList.add("spinning");
+    const b = resolveXrasBundle(this._hass, this._config);
     try {
-      const data = entryId ? { entry_id: entryId } : {};
-      await this._hass.callService("xras_space_weather", "refresh", data);
+      await this._hass.callService("xras_space_weather", "refresh", b.entryId ? { entry_id: b.entryId } : {});
     } catch (_e) {
       // ignore
     } finally {
-      setTimeout(() => {
+      if (this._spinTimer) clearTimeout(this._spinTimer);
+      this._spinTimer = setTimeout(() => {
+        this._spinTimer = null;
         this._spinning = false;
-        this._render();
+        this.shadowRoot?.querySelector("[data-refresh]")?.classList.remove("spinning");
       }, 480);
     }
   }
 
   _hydrateAuthImages(bundle) {
     if (!this._hass || !this.shadowRoot) return;
-    const imgEl = this.shadowRoot.querySelector("img[data-auth-img]");
-    if (!imgEl) return;
-    const kind = imgEl.getAttribute("data-auth-img");
-    const solarAttrs = bundle.xrayClass?.attributes || bundle.flareStatus?.attributes || {};
-    const auroraAttrs = bundle.auroraProb?.attributes || {};
-    const path =
-      kind === "171"
-        ? solarAttrs.sun_corona_proxy || "/api/xras_space_weather/media/sun_corona.webp"
-        : kind === "hmi"
-          ? solarAttrs.sun_hmi_proxy || "/api/xras_space_weather/media/sun_hmi.webp"
-          : auroraAttrs.aurora_map_proxy || "/api/xras_space_weather/media/aurora_map.webp";
-    fetchAuthBlobUrl(this._hass, path).then((blobUrl) => {
-      if (blobUrl && imgEl.isConnected) {
+    this.shadowRoot.querySelectorAll("img[data-auth-img]").forEach((imgEl) => {
+      const kind = imgEl.getAttribute("data-auth-img");
+      const wantHd = imgEl.getAttribute("data-hd") === "1";
+      const path = buildMediaProxyUrl(bundle, kind, wantHd);
+      if (imgEl.dataset.loadedPath === path && imgEl.getAttribute("src")) return;
+      imgEl.dataset.loadedPath = path;
+      fetchAuthBlobUrl(this._hass, path).then((blobUrl) => {
+        if (!blobUrl || !imgEl.isConnected || imgEl.dataset.loadedPath !== path) return;
+        const spin = imgEl.parentElement?.querySelector(".sw-img-spinner");
+        imgEl.onload = () => {
+          imgEl.classList.add("is-loaded");
+          if (spin) spin.classList.add("is-hidden");
+        };
         imgEl.src = blobUrl;
+      });
+    });
+  }
+
+  _apply27dBarPreview(box, idx) {
+    if (!box) return;
+    const readout = box.querySelector(".sw-hz-readout");
+    const barsWrap = box.querySelector(".sw-bars.is-27d");
+    if (!readout || !barsWrap) return;
+    const dotEl = readout.querySelector(".sw-dot");
+    const txtEl = readout.querySelector(".sw-hz-text");
+    let activeCol = null;
+    barsWrap.querySelectorAll(".sw-bar-col[data-bar-idx]").forEach((c) => {
+      const match = idx != null && Number(c.dataset.barIdx) === idx;
+      c.classList.toggle("is-sel", match);
+      if (match) activeCol = c;
+    });
+    if (activeCol && dotEl && txtEl) {
+      const c = activeCol.dataset.barCol || "#32d74b";
+      dotEl.style.color = c;
+      dotEl.style.background = c;
+      txtEl.textContent = activeCol.dataset.barLabel || "";
+    } else if (dotEl && txtEl) {
+      const defCol = readout.dataset.defaultCol || "#32d74b";
+      dotEl.style.color = defCol;
+      dotEl.style.background = defCol;
+      txtEl.textContent = readout.dataset.defaultText || "";
+    }
+  }
+
+  _ensureShell() {
+    if (this._shellBuilt || !this.shadowRoot) return;
+    this._shellBuilt = true;
+    adoptStyles(this.shadowRoot, SUITE_SHEET, SUITE_STYLES);
+    const card = document.createElement("ha-card");
+    card.className = "sw-card surface-frosted";
+    card.innerHTML = `<div class="sw-stage"></div>
+      <div class="sw-head">
+        <div class="sw-icon-orb" data-fold="1"><ha-icon icon="mdi:earth"></ha-icon></div>
+        <div class="sw-titles" data-fold="1">
+          <div class="sw-title"></div>
+          <div class="sw-sub"><span class="sw-dot"></span><span class="sw-sub-txt"></span></div>
+        </div>
+        <div class="sw-controls">
+          <button class="sw-pill icon-only" data-refresh="1"><ha-icon icon="mdi:refresh"></ha-icon></button>
+          <button class="sw-pill icon-only" data-fold="1" data-fold-chev="1"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
+        </div>
+      </div>
+      <div class="sw-fold"><div class="sw-fold-inner"></div></div>`;
+    this.shadowRoot.appendChild(card);
+
+    this.shadowRoot.addEventListener("click", (e) => {
+      const hdBtn = e.target.closest("[data-open-hd]");
+      if (hdBtn) {
+        e.stopPropagation();
+        openMediaLightbox(this._hass, resolveXrasBundle(this._hass, this._config), hdBtn.getAttribute("data-open-hd"), this.lang);
+        return;
+      }
+      const peekBtn = e.target.closest("[data-peek-domain]");
+      if (peekBtn) {
+        e.stopPropagation();
+        const dom = peekBtn.getAttribute("data-peek-domain");
+        if (dom === "solar" && this._sunMediaMode === "anim") this._sunMediaMode = "171";
+        if (dom === "aurora" && this._auroraMediaMode === "anim") this._auroraMediaMode = "map";
+        this._cleanPreviewDomain = this._cleanPreviewDomain === dom ? null : dom;
+        this._render();
+        return;
+      }
+      if (e.target.closest("[data-peek-exit]")) { e.stopPropagation(); this._cleanPreviewDomain = null; this._render(); return; }
+      if (e.target.closest("[data-refresh]")) { e.stopPropagation(); this._handleRefresh(); return; }
+      if (e.target.closest("[data-fold]")) {
+        e.stopPropagation();
+        if (this.cardDomain === "all" && this._config.layout === "compact") return;
+        this._folded = !this._folded;
+        this._syncFoldState();
+        return;
+      }
+      const tabBtn = e.target.closest("[data-tab]");
+      if (tabBtn) { e.stopPropagation(); this._activeTab = tabBtn.getAttribute("data-tab"); this._cleanPreviewDomain = null; this._render(); return; }
+      const hzBtn = e.target.closest("[data-hz]");
+      if (hzBtn) {
+        e.stopPropagation();
+        const nextHz = hzBtn.getAttribute("data-hz");
+        if (this._forecastHorizon !== nextHz) { this._forecastHorizon = nextHz; this._selected27Idx = null; this._render(); }
+        return;
+      }
+      const barCol = e.target.closest(".sw-bars.is-27d .sw-bar-col[data-bar-idx]");
+      if (barCol) {
+        e.stopPropagation();
+        const idx = Number(barCol.dataset.barIdx);
+        this._selected27Idx = this._selected27Idx === idx ? null : idx;
+        this._apply27dBarPreview(barCol.closest(".sw-chart-box"), this._selected27Idx);
+        return;
+      }
+      const sunBtn = e.target.closest("[data-sun-m]");
+      if (sunBtn) {
+        e.stopPropagation();
+        this._sunMediaMode = sunBtn.getAttribute("data-sun-m");
+        if (this._sunMediaMode === "anim" && this._cleanPreviewDomain === "solar") this._cleanPreviewDomain = null;
+        this._render();
+        return;
+      }
+      const aurBtn = e.target.closest("[data-aur-m]");
+      if (aurBtn) {
+        e.stopPropagation();
+        this._auroraMediaMode = aurBtn.getAttribute("data-aur-m");
+        if (this._auroraMediaMode === "anim" && this._cleanPreviewDomain === "aurora") this._cleanPreviewDomain = null;
+        this._render();
+        return;
+      }
+      const moreEl = e.target.closest("[data-more]");
+      if (moreEl && !e.target.closest("button")) {
+        const eid = moreEl.getAttribute("data-more");
+        if (eid) openMoreInfo(this, eid);
       }
     });
+
+    this.shadowRoot.addEventListener("pointerover", (e) => {
+      if (e.pointerType !== "mouse") return;
+      const barCol = e.target.closest(".sw-bars.is-27d .sw-bar-col[data-bar-idx]");
+      if (barCol) this._apply27dBarPreview(barCol.closest(".sw-chart-box"), Number(barCol.dataset.barIdx));
+    });
+    this.shadowRoot.addEventListener("pointerout", (e) => {
+      if (e.pointerType !== "mouse") return;
+      const barsWrap = e.target.closest(".sw-bars.is-27d");
+      if (barsWrap && !barsWrap.contains(e.relatedTarget)) this._apply27dBarPreview(barsWrap.closest(".sw-chart-box"), this._selected27Idx);
+    });
+  }
+
+  _syncFoldState() {
+    const card = this.shadowRoot?.querySelector("ha-card.sw-card");
+    if (!card) return;
+    const isCompactStrip = (this.cardDomain || "all") === "all" && this._config.layout === "compact";
+    const folded = this._folded || isCompactStrip;
+    card.classList.toggle("is-folded", folded);
+    card.querySelector(".sw-fold")?.classList.toggle("folded", folded);
+    const chevBtn = card.querySelector("[data-fold-chev]");
+    if (chevBtn) {
+      chevBtn.style.display = isCompactStrip ? "none" : "";
+      chevBtn.querySelector("ha-icon")?.setAttribute("icon", folded ? "mdi:chevron-down" : "mdi:chevron-up");
+    }
   }
 
   _render() {
     if (!this.shadowRoot) return;
+    this._ensureShell();
+    const card = this.shadowRoot.querySelector("ha-card.sw-card");
+    if (!card) return;
     const lang = this.lang;
     const b = resolveXrasBundle(this._hass, this._config);
     const loc = this._resolveEffectiveLocation(b);
@@ -1328,140 +2669,52 @@ class SpaceWeatherBaseGlassCard extends HTMLElement {
     }
 
     const rawSurf = this._config.surface_style;
-    const surf =
-      rawSurf === "acrylic"
-        ? "tinted"
-        : rawSurf === "origami"
-          ? "theme"
-          : ["frosted", "tinted", "theme"].includes(rawSurf)
-            ? rawSurf
-            : "frosted";
+    const surf = rawSurf === "acrylic" ? "tinted" : ["frosted", "tinted", "theme"].includes(rawSurf) ? rawSurf : "frosted";
 
     this.style.setProperty("--sw-accent", accent);
-    this.shadowRoot.innerHTML = `
-      <style>${SUITE_STYLES}</style>
-      <ha-card class="sw-card surface-${surf} ${folded ? "is-folded" : ""}">
-        ${this._renderStage(activeStage, b, effAuroraPct)}
-        <div class="sw-head">
-          <div class="sw-icon-orb" data-fold="1"><ha-icon icon="${headIcon}"></ha-icon></div>
-          <div class="sw-titles" data-fold="1">
-            <div class="sw-title">${escapeHtml(title)}</div>
-            <div class="sw-sub"><span class="sw-dot" style="color:${accent};background:${accent};"></span>${escapeHtml(subText)}</div>
-          </div>
-          <div class="sw-controls">
-            <button class="sw-pill icon-only ${this._spinning ? "spinning" : ""}" data-refresh="1" title="${escapeHtml(tr(lang, "refresh"))}">
-              <ha-icon icon="mdi:refresh"></ha-icon>
-            </button>
-            ${
-              isCompactStrip
-                ? ""
-                : `<button class="sw-pill icon-only" data-fold="1" title="${escapeHtml(tr(lang, "fold"))}">
-                    <ha-icon icon="${folded ? "mdi:chevron-down" : "mdi:chevron-up"}"></ha-icon>
-                  </button>`
-            }
-          </div>
-        </div>
-        <div class="sw-fold ${folded ? "folded" : ""}">
-          <div class="sw-fold-inner">${bodyHtml}</div>
-        </div>
-      </ha-card>
-    `;
-    this._bindInteractions(b, isCompactStrip);
+    card.classList.remove("surface-frosted", "surface-tinted", "surface-theme");
+    card.classList.add(`surface-${surf}`);
+
+    const suppressBgImg = this._cleanPreviewDomain === activeStage && !(kind === "all" && this._config.layout === "showcase");
+    const stageSpec = this._buildStageInner(activeStage, b, effAuroraPct, suppressBgImg);
+    const stageEl = card.querySelector(".sw-stage");
+    if (stageEl) {
+      stageEl.setAttribute("style", `${stageSpec.key === "off" ? "display:none;" : ""}${stageSpec.style}`);
+      if (this._lastStageKey !== stageSpec.key) {
+        this._lastStageKey = stageSpec.key;
+        stageEl.innerHTML = stageSpec.html;
+      }
+    }
+
+    card.querySelector(".sw-icon-orb ha-icon")?.setAttribute("icon", headIcon);
+    const titleEl = card.querySelector(".sw-title");
+    if (titleEl) titleEl.textContent = title;
+    const subDot = card.querySelector(".sw-sub .sw-dot");
+    if (subDot) {
+      subDot.style.color = accent;
+      subDot.style.background = accent;
+    }
+    const subTxtEl = card.querySelector(".sw-sub-txt");
+    if (subTxtEl) subTxtEl.textContent = subText;
+    const refBtn = card.querySelector("[data-refresh]");
+    if (refBtn) {
+      refBtn.title = tr(lang, "refresh");
+      refBtn.classList.toggle("spinning", this._spinning);
+    }
+    const foldBtn = card.querySelector("[data-fold-chev]");
+    if (foldBtn) foldBtn.title = tr(lang, "fold");
+
+    const foldInner = card.querySelector(".sw-fold-inner");
+    if (foldInner) foldInner.innerHTML = bodyHtml;
+    this._syncFoldState();
     this._hydrateAuthImages(b);
   }
 
-  _bindInteractions(b, isCompactStrip) {
-    this.shadowRoot.querySelectorAll("[data-fold]").forEach((el) => {
-      el.addEventListener("click", (e) => {
-        e.stopPropagation();
-        if (isCompactStrip) return;
-        this._folded = !this._folded;
-        this._render();
-      });
-    });
-    const refBtn = this.shadowRoot.querySelector("[data-refresh]");
-    if (refBtn) refBtn.addEventListener("click", (e) => this._handleRefresh(e, b.entryId));
-
-    this.shadowRoot.querySelectorAll("[data-tab]").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        this._activeTab = btn.getAttribute("data-tab");
-        this._render();
-      });
-    });
-    this.shadowRoot.querySelectorAll("[data-hz]").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const nextHz = btn.getAttribute("data-hz");
-        if (this._forecastHorizon !== nextHz) {
-          this._forecastHorizon = nextHz;
-          this._selected27Idx = null;
-          this._render();
-        }
-      });
-    });
-    this.shadowRoot.querySelectorAll(".sw-chart-box").forEach((box) => {
-      const barsWrap = box.querySelector(".sw-bars.is-27d");
-      const readout = box.querySelector(".sw-hz-readout");
-      if (!barsWrap || !readout) return;
-      const dotEl = readout.querySelector(".sw-dot");
-      const txtEl = readout.querySelector(".sw-hz-text");
-      const cols = Array.from(barsWrap.querySelectorAll(".sw-bar-col[data-bar-idx]"));
-      const applyPreview = (idx) => {
-        const activeCol = idx != null ? cols.find((c) => Number(c.dataset.barIdx) === idx) : null;
-        cols.forEach((c) => c.classList.toggle("is-sel", c === activeCol));
-        if (activeCol && dotEl && txtEl) {
-          const c = activeCol.dataset.barCol || "#32d74b";
-          dotEl.style.color = c;
-          dotEl.style.background = c;
-          txtEl.textContent = activeCol.dataset.barLabel || "";
-        } else if (dotEl && txtEl) {
-          const defCol = readout.dataset.defaultCol || "#32d74b";
-          dotEl.style.color = defCol;
-          dotEl.style.background = defCol;
-          txtEl.textContent = readout.dataset.defaultText || "";
-        }
-      };
-      cols.forEach((colEl) => {
-        const idx = Number(colEl.dataset.barIdx);
-        colEl.addEventListener("pointerenter", (e) => {
-          if (e.pointerType === "mouse") applyPreview(idx);
-        });
-        colEl.addEventListener("click", (e) => {
-          e.stopPropagation();
-          this._selected27Idx = this._selected27Idx === idx ? null : idx;
-          applyPreview(this._selected27Idx);
-        });
-      });
-      barsWrap.addEventListener("pointerleave", (e) => {
-        if (e.pointerType === "mouse") applyPreview(this._selected27Idx);
-      });
-    });
-    this.shadowRoot.querySelectorAll("[data-sun-m]").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        this._sunMediaMode = btn.getAttribute("data-sun-m");
-        this._render();
-      });
-    });
-    this.shadowRoot.querySelectorAll("[data-aur-m]").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        this._auroraMediaMode = btn.getAttribute("data-aur-m");
-        this._render();
-      });
-    });
-    this.shadowRoot.querySelectorAll("[data-more]").forEach((el) => {
-      el.addEventListener("click", (e) => {
-        if (e.target.closest("button")) return;
-        const eid = el.getAttribute("data-more");
-        if (eid) openMoreInfo(this, eid);
-      });
-    });
-  }
-
   getCardSize() {
-    return this._folded ? 1 : this.cardDomain === "all" && this._config.layout === "showcase" ? 7 : 4;
+    if (this._folded || (this.cardDomain === "all" && this._config.layout === "compact")) return 1;
+    if (this.cardDomain === "all" && this._config.layout === "showcase") return 7;
+    if (this._cleanPreviewDomain) return 5;
+    return 4;
   }
 
   getGridOptions() {
@@ -1596,22 +2849,84 @@ class SpaceWeatherAuroraCard extends SpaceWeatherBaseGlassCard {
   static getConfigForm() { return buildCardConfigForm("aurora"); }
 }
 
+const BADGE_STYLES = `
+  :host { display: inline-block; }
+  .sw-b {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 32px; padding: 0 11px; border-radius: 999px;
+    background: var(--ha-card-background, rgba(20,22,32,0.68));
+    backdrop-filter: blur(18px) saturate(1.4);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    box-shadow: 0.5px 0.5px 1px rgba(255,255,255,0.36) inset, 0 2px 8px rgba(0,0,0,0.18);
+    color: var(--primary-text-color, #f5f5f7);
+    font-size: 12px; font-weight: 600; cursor: pointer; user-select: none;
+  }
+  .sw-b ha-icon { --mdc-icon-size: 16px; }
+`;
+const BADGE_SHEET = createConstructableSheet(BADGE_STYLES);
+
 class SpaceWeatherBadge extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
     this._config = { badge_mode: "combo" };
     this._hass = null;
+    this._lastStatesRef = null;
+    this._lastSig = "";
+    this._lastEvalTs = 0;
+    this._throttleTimer = null;
+  }
+
+  disconnectedCallback() {
+    if (this._throttleTimer) {
+      clearTimeout(this._throttleTimer);
+      this._throttleTimer = null;
+    }
   }
 
   setConfig(config) {
     this._config = { badge_mode: "combo", language: "auto", ...config };
+    this._lastSig = "";
     this._render();
   }
 
   set hass(hass) {
     this._hass = hass;
-    this._render();
+    if (!hass?.states) return;
+    if (hass.states === this._lastStatesRef) return;
+    this._lastStatesRef = hass.states;
+
+    const now = Date.now();
+    const elapsed = now - this._lastEvalTs;
+    if (elapsed >= BADGE_THROTTLE_MS) {
+      if (this._throttleTimer) {
+        clearTimeout(this._throttleTimer);
+        this._throttleTimer = null;
+      }
+      this._evaluateAndRender();
+    } else if (!this._throttleTimer) {
+      this._throttleTimer = setTimeout(() => {
+        this._throttleTimer = null;
+        this._evaluateAndRender();
+      }, BADGE_THROTTLE_MS - elapsed);
+    }
+  }
+
+  _evaluateAndRender() {
+    this._lastEvalTs = Date.now();
+    if (!this._hass) return;
+    const b = resolveXrasBundle(this._hass, this._config);
+    const sig = [
+      this._config.badge_mode || this._config.mode,
+      b.kp?.state,
+      b.xrayClass?.state,
+      b.auroraProb?.state,
+      this._hass?.language,
+    ].join("|");
+    if (sig !== this._lastSig) {
+      this._lastSig = sig;
+      this._render(b);
+    }
   }
 
   static getStubConfig(hass) {
@@ -1642,14 +2957,33 @@ class SpaceWeatherBadge extends HTMLElement {
     };
   }
 
-  _render() {
+  _render(preBundle = null) {
     if (!this.shadowRoot) return;
-    const b = resolveXrasBundle(this._hass, this._config);
+    adoptStyles(this.shadowRoot, BADGE_SHEET, BADGE_STYLES);
+    let root = this.shadowRoot.querySelector(".sw-b");
+    if (!root) {
+      root = document.createElement("div");
+      root.className = "sw-b";
+      root.innerHTML = `<ha-icon icon="mdi:earth"></ha-icon><span class="sw-b-txt"></span>`;
+      root.addEventListener("click", () => {
+        const bCur = resolveXrasBundle(this._hass, this._config);
+        const curMode = this._config.badge_mode || this._config.mode || "combo";
+        const target =
+          curMode === "aurora"
+            ? bCur.auroraProb?.entity_id
+            : curMode === "solar"
+              ? bCur.xrayClass?.entity_id
+              : bCur.kp?.entity_id;
+        if (target) openMoreInfo(this, target);
+      });
+      this.shadowRoot.appendChild(root);
+    }
+    const b = preBundle || resolveXrasBundle(this._hass, this._config);
     const kp = b.kp?.state && b.kp.state !== "unavailable" ? Number(b.kp.state).toFixed(1) : "—";
     const aur = b.auroraProb?.state && b.auroraProb.state !== "unavailable" ? Math.round(Number(b.auroraProb.state)) : 0;
     const xr = b.xrayClass?.state && b.xrayClass.state !== "unavailable" ? b.xrayClass.state : "—";
     const col = kpColor(b.kp?.state);
-    const mode = this._config.badge_mode || "combo";
+    const mode = this._config.badge_mode || this._config.mode || "combo";
 
     let text = `Kp ${kp} · ☀️ ${xr} · 🌌 ${aur}%`;
     let icon = "mdi:earth";
@@ -1657,30 +2991,18 @@ class SpaceWeatherBadge extends HTMLElement {
     else if (mode === "aurora") { text = `${aur}%`; icon = "mdi:aurora"; }
     else if (mode === "solar") { text = `${xr}`; icon = "mdi:white-balance-sunny"; }
 
-    this.shadowRoot.innerHTML = `
-      <style>
-        .sw-b {
-          display: inline-flex; align-items: center; gap: 6px;
-          height: 32px; padding: 0 11px; border-radius: 999px;
-          background: var(--ha-card-background, rgba(20,22,32,0.68));
-          backdrop-filter: blur(18px) saturate(1.4);
-          -webkit-backdrop-filter: blur(18px) saturate(1.4);
-          box-shadow: 0.5px 0.5px 1px rgba(255,255,255,0.36) inset, 0 2px 8px rgba(0,0,0,0.18);
-          color: var(--primary-text-color, #f5f5f7);
-          font-size: 12px; font-weight: 600; cursor: pointer; user-select: none;
-        }
-        .sw-b ha-icon { --mdc-icon-size: 16px; color: ${col}; }
-      </style>
-      <div class="sw-b"><ha-icon icon="${icon}"></ha-icon><span>${escapeHtml(text)}</span></div>
-    `;
-    const root = this.shadowRoot.querySelector(".sw-b");
-    if (root) {
-      root.addEventListener("click", () => {
-        const target = mode === "aurora" ? b.auroraProb?.entity_id : mode === "solar" ? b.xrayClass?.entity_id : b.kp?.entity_id;
-        if (target) openMoreInfo(this, target);
-      });
+    const icEl = root.querySelector("ha-icon");
+    const txtEl = root.querySelector(".sw-b-txt");
+    if (icEl) {
+      icEl.setAttribute("icon", icon);
+      icEl.style.color = col;
     }
+    if (txtEl) txtEl.textContent = text;
   }
+}
+
+if (!customElements.get("dialog-space-weather-media")) {
+  customElements.define("dialog-space-weather-media", SpaceWeatherMediaDialog);
 }
 
 const ELEMENTS = [
